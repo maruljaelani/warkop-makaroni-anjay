@@ -1,0 +1,4988 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Warkop Agent 3D · Makaroni Anjay (@manjay_id)</title>
+  <!-- Google Fonts: Plus Jakarta Sans & Dancing Script (untuk logo Anjay) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 (Stable WebGL 3D Engine) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    /* ---------------- Design Tokens ---------------- */
+    :root {
+      --bg-cream: #f3ede1;
+      --surface-glass: rgba(255, 251, 243, 0.94);
+      --surface-dark: rgba(34, 30, 26, 0.92);
+      --surface-dark-solid: #231f1b;
+      --text-main: #2a2118;
+      --text-muted: #6f6255;
+      --border-soft: rgba(74, 52, 30, 0.14);
+      --coral: #df6b42;
+      --coral-hover: #c9572e;
+      --anjay-red: #dc263d;
+      --anjay-red-dark: #b41b2f;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+      --pink: #ec4899;
+      --shadow-lg: 0 18px 42px rgba(42, 28, 14, 0.22);
+      --shadow-md: 0 10px 24px rgba(42, 28, 14, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-cream);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+    }
+
+    /* ---------------- 3D Viewport ---------------- */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+      cursor: grab;
+      background: radial-gradient(circle at 50% 35%, #faf6ee 0%, #ede4d3 65%, #e2d5be 100%);
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ---------------- Floating 3D Labels & Speech Bubble ---------------- */
+    #overlay-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .agent-tag {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(34, 30, 26, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #fff;
+      border-radius: 14px;
+      padding: 6px 10px;
+      min-width: 118px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+      font-family: inherit;
+      text-align: left;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.12s ease;
+    }
+
+    .agent-tag:hover {
+      border-color: rgba(255, 255, 255, 0.55);
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.32);
+    }
+
+    .agent-tag.speaking {
+      border-color: #fde68a;
+      box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.38), 0 12px 26px rgba(0, 0, 0, 0.32);
+    }
+
+    .agent-tag-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .agent-tag-name-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .agent-status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #22c55e;
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.26);
+      flex-shrink: 0;
+    }
+
+    .agent-tag-pct {
+      font-size: 10px;
+      font-weight: 800;
+      color: #fde68a;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .agent-tag-role {
+      font-size: 9.5px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.72);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+
+    .agent-tag-bar {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+      margin-top: 5px;
+    }
+
+    .agent-tag-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    .bar-sign-tag {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      background: #ffffff;
+      color: var(--anjay-red);
+      border: 2px solid var(--anjay-red);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 10px;
+      font-weight: 800;
+      font-family: inherit;
+      white-space: nowrap;
+      box-shadow: 0 6px 16px rgba(220, 38, 61, 0.28);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    .bar-sign-tag:hover {
+      background: #fff1f2;
+    }
+
+    /* 3D-Projected Live Speech Bubble */
+    #speech-bubble {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 35;
+      transform: translate(-50%, 0);
+      width: max-content;
+      max-width: min(300px, calc(100vw - 24px));
+      min-width: 168px;
+      background: rgba(255, 253, 249, 0.98);
+      border: 2px solid var(--bubble-accent, var(--coral));
+      border-radius: 15px;
+      padding: 8px 11px;
+      color: var(--text-main);
+      box-shadow: 0 14px 32px rgba(42, 28, 14, 0.28);
+      opacity: 0;
+      transition: opacity 0.2s ease, border-color 0.2s ease;
+      pointer-events: none;
+      --bubble-accent: var(--coral);
+      --tail-x: 50%;
+    }
+
+    #speech-bubble.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #speech-bubble::after {
+      content: '';
+      position: absolute;
+      left: var(--tail-x, 50%);
+      width: 12px;
+      height: 12px;
+      background: rgba(255, 253, 249, 0.98);
+      transform: translateX(-50%) rotate(45deg);
+      pointer-events: none;
+    }
+
+    #speech-bubble.tail-bottom::after {
+      bottom: -8px;
+      border-right: 2px solid var(--bubble-accent, var(--coral));
+      border-bottom: 2px solid var(--bubble-accent, var(--coral));
+    }
+
+    #speech-bubble.tail-top::after {
+      top: -8px;
+      border-left: 2px solid var(--bubble-accent, var(--coral));
+      border-top: 2px solid var(--bubble-accent, var(--coral));
+    }
+
+    #speech-bubble.tail-hidden::after {
+      display: none;
+    }
+
+    .speech-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 9.8px;
+      font-weight: 800;
+      margin-bottom: 3px;
+    }
+
+    .speech-route {
+      color: var(--text-muted);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .speech-text {
+      font-size: 11px;
+      line-height: 1.36;
+      font-weight: 600;
+      color: var(--text-main);
+      margin: 0;
+      max-height: 165px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      word-break: break-word;
+      scrollbar-width: thin;
+    }
+
+    /* ---------------- Top Navigation ---------------- */
+    .top-nav {
+      position: fixed;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      z-index: 40;
+      background: var(--surface-dark);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 7px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: var(--shadow-md);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-shrink: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: #ffffff;
+      border: 2.5px solid var(--anjay-red);
+      color: var(--anjay-red);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Dancing Script', Georgia, cursive;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1;
+      box-shadow: 0 4px 12px rgba(220, 38, 61, 0.35);
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+
+    .brand-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+
+    .brand-sub {
+      font-size: 9.8px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.65);
+      white-space: nowrap;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.07);
+      padding: 3px;
+      border-radius: 12px;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .nav-tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .nav-tab {
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.78);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 7px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+
+    .nav-tab:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.09);
+    }
+
+    .nav-tab.active {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+
+    .badge-count {
+      min-width: 17px;
+      height: 17px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--coral);
+      color: #fff;
+      font-size: 9.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .badge-dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #22c55e;
+      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+      animation: livePulse 1.8s infinite;
+    }
+
+    @keyframes livePulse {
+      0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+      70% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .auto-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border-radius: 999px;
+      padding: 5px 9px 5px 10px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .switch-track {
+      width: 28px;
+      height: 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.25);
+      position: relative;
+      transition: background 0.2s ease;
+    }
+
+    .switch-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: #fff;
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: transform 0.2s ease;
+    }
+
+    .auto-toggle[aria-pressed="true"] .switch-track {
+      background: var(--coral);
+    }
+
+    .auto-toggle[aria-pressed="true"] .switch-thumb {
+      transform: translateX(12px);
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* ---------------- Diskusi Side Panel ---------------- */
+    #chat-panel {
+      position: fixed;
+      left: 12px;
+      top: 74px;
+      bottom: 84px;
+      width: 332px;
+      max-width: calc(100vw - 24px);
+      z-index: 32;
+      background: var(--surface-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-soft);
+      border-radius: 20px;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-18px) scale(0.98);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    #chat-panel.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(0) scale(1);
+    }
+
+    .chat-header {
+      background: var(--surface-dark-solid);
+      color: #fff;
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .chat-title-wrap {
+      min-width: 0;
+    }
+
+    .chat-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chat-sub {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.7);
+      margin: 2px 0 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .chat-close-btn {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .chat-close-btn:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    .scenario-strip {
+      display: flex;
+      gap: 6px;
+      padding: 8px 10px;
+      background: #efe7d8;
+      border-bottom: 1px solid var(--border-soft);
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+
+    .scenario-strip::-webkit-scrollbar {
+      display: none;
+    }
+
+    .scenario-chip {
+      border: 1px solid rgba(74, 52, 30, 0.16);
+      background: #fff;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 10.2px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .scenario-chip.active {
+      background: var(--anjay-red);
+      color: #fff;
+      border-color: var(--anjay-red);
+    }
+
+    .chat-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.6);
+      flex-shrink: 0;
+    }
+
+    .chat-ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .ctrl-btn {
+      border: 1px solid var(--border-soft);
+      background: #fff;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 10.2px;
+      font-weight: 800;
+      padding: 5px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .ctrl-btn:hover {
+      background: #f5efe3;
+    }
+
+    .ctrl-btn.primary {
+      background: var(--coral);
+      color: #fff;
+      border-color: var(--coral);
+    }
+
+    .ctrl-btn.walk-on {
+      background: #ecfdf5;
+      color: #065f46;
+      border-color: #6ee7b7;
+    }
+
+    .chat-progress-text {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .msg-row {
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-left: 3.5px solid var(--coral);
+      border-radius: 12px;
+      padding: 8px 10px;
+      box-shadow: 0 3px 10px rgba(42, 28, 14, 0.05);
+    }
+
+    .msg-row.decided-note {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+    }
+
+    .msg-decided-pill {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 8.8px;
+      font-weight: 800;
+      background: #d1fae5;
+      color: #047857;
+      vertical-align: middle;
+    }
+
+    .msg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10px;
+      margin-bottom: 3px;
+    }
+
+    .msg-sender {
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .msg-to {
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .msg-body {
+      font-size: 11.2px;
+      line-height: 1.42;
+      color: var(--text-main);
+      margin: 0;
+    }
+
+    .resolution-card {
+      background: #ecfdf5;
+      border: 1.5px solid #34d399;
+      border-radius: 13px;
+      padding: 10px;
+    }
+
+    .resolution-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #065f46;
+      margin: 0 0 6px;
+    }
+
+    .resolution-list {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 10.8px;
+      line-height: 1.42;
+      color: #064e3b;
+      font-weight: 600;
+    }
+
+    .chat-input-form {
+      padding: 8px 10px 10px;
+      border-top: 1px solid var(--border-soft);
+      background: #f6f0e4;
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .chat-input-form input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 11.2px;
+      background: #fff;
+      color: var(--text-main);
+      outline: none;
+    }
+
+    .chat-input-form input:focus {
+      border-color: var(--coral);
+    }
+
+    /* ---------------- Bottom Hint Pill ---------------- */
+    .hint-pill {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      pointer-events: none;
+      background: rgba(34, 30, 26, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: rgba(255, 255, 255, 0.92);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+    }
+
+    /* ---------------- Modals ---------------- */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(28, 20, 12, 0.52);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 470px;
+      max-height: 88vh;
+      background: #fffcf6;
+      border: 1px solid var(--border-soft);
+      border-radius: 22px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-lg);
+      transform: translateY(12px) scale(0.98);
+      transition: transform 0.2s ease;
+    }
+
+    .modal-backdrop.open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-header {
+      background: var(--surface-dark-solid);
+      color: #fff;
+      padding: 13px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .modal-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .modal-title {
+      font-size: 14px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .modal-sub {
+      font-size: 10.5px;
+      color: rgba(255, 255, 255, 0.72);
+      margin: 2px 0 0;
+    }
+
+    .modal-body {
+      padding: 14px 15px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .form-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 800;
+      margin-bottom: 5px;
+      color: var(--text-main);
+    }
+
+    .form-control {
+      width: 100%;
+      border: 1px solid var(--border-soft);
+      border-radius: 11px;
+      padding: 9px 11px;
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--text-main);
+      background: #fff;
+      outline: none;
+    }
+
+    .form-control:focus {
+      border-color: var(--coral);
+    }
+
+    textarea.form-control {
+      min-height: 78px;
+      resize: vertical;
+    }
+
+    .modal-footer-btns {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: 1px solid var(--border-soft);
+      background: #f5efe3;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 9px 14px;
+      border-radius: 11px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn:hover {
+      background: #ebe2d1;
+    }
+
+    .btn-primary {
+      background: var(--coral);
+      color: #fff;
+      border-color: var(--coral);
+    }
+
+    .btn-primary:hover {
+      background: var(--coral-hover);
+    }
+
+    .btn-dark {
+      background: var(--surface-dark-solid);
+      color: #fff;
+      border-color: var(--surface-dark-solid);
+    }
+
+    .btn-dark:hover {
+      background: #383028;
+    }
+
+    /* ---------------- Agent Detail Modal Content ---------------- */
+    .agent-avatar-pill {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .agent-progress-box {
+      background: #f5efe3;
+      border: 1px solid var(--border-soft);
+      border-radius: 13px;
+      padding: 10px 12px;
+    }
+
+    .agent-progress-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: rgba(42, 33, 24, 0.12);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    .subtask-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .subtask-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-radius: 11px;
+      padding: 9px 10px;
+      font-size: 11.6px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .subtask-item input {
+      margin-top: 2px;
+      accent-color: var(--emerald);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .subtask-item.done span {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    /* ---------------- Makaroni Anjay Official Sticker & PO Modal ---------------- */
+    .sticker-card {
+      background: #ffffff;
+      border: 3px solid var(--anjay-red);
+      border-radius: 14px;
+      padding: 13px 12px 11px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      box-shadow: 0 8px 20px rgba(220, 38, 61, 0.12);
+    }
+
+    .sticker-logo-box {
+      width: 44px;
+      height: 44px;
+      border: 2.8px solid var(--anjay-red);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Dancing Script', Georgia, cursive;
+      font-size: 31px;
+      font-weight: 700;
+      color: var(--anjay-red);
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+
+    .sticker-title {
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: var(--anjay-red);
+      line-height: 1;
+      margin: 0;
+    }
+
+    .sticker-anjay {
+      font-family: 'Dancing Script', Georgia, cursive;
+      font-size: 27px;
+      font-weight: 700;
+      color: var(--anjay-red);
+      line-height: 0.98;
+      margin: -2px 0 6px;
+    }
+
+    .sticker-tagline {
+      border: 2px solid var(--anjay-red);
+      padding: 3px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--anjay-red);
+      border-radius: 3px;
+      margin-bottom: 8px;
+    }
+
+    .sticker-ig {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--anjay-red);
+      align-self: flex-start;
+      margin-bottom: 6px;
+    }
+
+    .sticker-ig-icon {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      background: linear-gradient(135deg, #833ab4 0%, #e1306c 55%, #fcaf45 100%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 10px;
+    }
+
+    .sticker-flavor-box {
+      width: 100%;
+      border: 2px solid var(--anjay-red);
+      border-radius: 10px;
+      padding: 7px 8px;
+      text-align: left;
+    }
+
+    .sticker-flavor-head {
+      text-align: center;
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--anjay-red);
+      margin-bottom: 6px;
+      letter-spacing: 0.03em;
+    }
+
+    .flavor-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 5px 4px;
+    }
+
+    .flavor-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 9.2px;
+      font-weight: 800;
+      color: var(--anjay-red);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .flavor-check input {
+      accent-color: #1d4ed8;
+      width: 12px;
+      height: 12px;
+      margin: 0;
+      cursor: pointer;
+    }
+
+    .price-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .price-card {
+      background: #fff;
+      border: 1.5px solid rgba(220, 38, 61, 0.22);
+      border-radius: 13px;
+      padding: 9px 7px;
+      text-align: center;
+    }
+
+    .price-card-pkg {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .price-card-val {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--anjay-red);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .po-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .po-total-pill {
+      background: #fee2e2;
+      color: var(--anjay-red-dark);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 10.5px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .po-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .po-item {
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-left: 3.5px solid var(--anjay-red);
+      border-radius: 12px;
+      padding: 9px 10px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+
+    .po-item-main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .po-item-name {
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .po-item-desc {
+      color: var(--text-muted);
+      font-size: 11px;
+      line-height: 1.35;
+      margin-top: 2px;
+    }
+
+    .po-item-note {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 9.6px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #b45309;
+    }
+
+    .po-item-note.final {
+      background: #d1fae5;
+      color: #065f46;
+    }
+
+    .po-item-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .po-item-price {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--anjay-red);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .po-btn-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    .po-mini-btn {
+      border: 1px solid var(--border-soft);
+      background: #faf6ee;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 3px 6px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .po-mini-btn:hover {
+      background: #efe7d8;
+    }
+
+    .po-mini-btn.ship {
+      background: #ecfdf5;
+      color: #047857;
+      border-color: #6ee7b7;
+    }
+
+    .po-mini-btn.ship:hover {
+      background: #d1fae5;
+    }
+
+    .po-empty {
+      background: #ecfdf5;
+      border: 1px dashed #6ee7b7;
+      color: #065f46;
+      border-radius: 12px;
+      padding: 13px 12px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .po-shipped-wrap {
+      margin-top: 8px;
+    }
+
+    .po-shipped-toggle {
+      width: 100%;
+      border: 1px solid var(--border-soft);
+      background: #f5efe3;
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 10.6px;
+      font-weight: 800;
+      padding: 7px 10px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+
+    .po-shipped-toggle:hover {
+      background: #ebe2d1;
+      color: var(--text-main);
+    }
+
+    .po-shipped-list {
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .po-shipped-item {
+      background: #f8f6f2;
+      border: 1px solid var(--border-soft);
+      border-left: 3.5px solid var(--emerald);
+      border-radius: 11px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10.8px;
+      color: var(--text-muted);
+    }
+
+    .po-shipped-item-name {
+      font-weight: 800;
+      color: #065f46;
+      text-decoration: line-through;
+    }
+
+    .po-quick-form {
+      background: #f5efe3;
+      border: 1px solid var(--border-soft);
+      border-radius: 13px;
+      padding: 10px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .po-quick-form .full {
+      grid-column: 1 / -1;
+    }
+
+    /* ---------------- Decisions & History Cards ---------------- */
+    .decision-card {
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .decision-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10px;
+      font-weight: 800;
+    }
+
+    .decision-title {
+      font-size: 12.2px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .decision-desc {
+      font-size: 11px;
+      line-height: 1.4;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .decision-option-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .decision-opt-btn {
+      flex: 1 1 120px;
+      border: 1.5px solid var(--border-soft);
+      background: #faf6ee;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 6px 9px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .decision-opt-btn.selected {
+      border-color: var(--emerald);
+      background: #ecfdf5;
+      color: #065f46;
+    }
+
+    .decision-empty {
+      background: #ecfdf5;
+      border: 1px dashed #6ee7b7;
+      color: #065f46;
+      border-radius: 13px;
+      padding: 15px 12px;
+      text-align: center;
+      font-size: 11.6px;
+      font-weight: 700;
+      line-height: 1.42;
+    }
+
+    .decisions-resolved-wrap {
+      margin-top: 2px;
+    }
+
+    .decisions-resolved-list {
+      margin-top: 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .decision-resolved-item {
+      background: #f8f6f2;
+      border: 1px solid var(--border-soft);
+      border-left: 3.5px solid var(--emerald);
+      border-radius: 11px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 10.8px;
+    }
+
+    .decision-resolved-item.archived {
+      border-left-color: #94a3b8;
+    }
+
+    .decision-resolved-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .decision-resolved-title {
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .decision-resolved-meta {
+      font-size: 10.2px;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .decision-status-pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9.2px;
+      font-weight: 800;
+      background: #d1fae5;
+      color: #065f46;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .decision-status-pill.archived {
+      background: #e2e8f0;
+      color: #475569;
+    }
+
+    .decision-final-note {
+      font-size: 9.8px;
+      color: var(--text-muted);
+      text-align: center;
+      margin: 2px 0 0;
+    }
+
+    .priority-pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9.4px;
+      font-weight: 800;
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+
+    .priority-pill.normal {
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+
+    .history-item {
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-left: 3px solid var(--coral);
+      border-radius: 11px;
+      padding: 9px 11px;
+      font-size: 11.4px;
+      line-height: 1.38;
+    }
+
+    .history-time {
+      display: inline-block;
+      font-size: 9.6px;
+      font-weight: 800;
+      color: var(--coral);
+      margin-bottom: 2px;
+    }
+
+    /* ---------------- Toast & Diagnostic Screen ---------------- */
+    #toast {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 80;
+      background: rgba(34, 30, 26, 0.94);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 8px 15px;
+      font-size: 11.2px;
+      font-weight: 700;
+      box-shadow: var(--shadow-md);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    #error-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: #f5efe3;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    #error-overlay.show {
+      display: flex;
+    }
+
+    .error-box {
+      max-width: 390px;
+      background: #fff;
+      border: 1px solid var(--border-soft);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .error-box h2 {
+      font-size: 16px;
+      margin: 0 0 8px;
+      color: var(--anjay-red);
+    }
+
+    .error-box p {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.48;
+      margin: 0 0 14px;
+    }
+
+    /* ---------------- Mobile Responsive Adjustments ---------------- */
+    @media (max-width: 720px) {
+      .top-nav {
+        top: 8px;
+        left: 8px;
+        right: 8px;
+        padding: 7px 8px;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .brand-title {
+        font-size: 11.5px;
+      }
+
+      .brand-sub {
+        font-size: 9px;
+      }
+
+      .nav-tabs {
+        order: 3;
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .nav-tab {
+        flex: 1 0 auto;
+        justify-content: center;
+        padding: 6px 8px;
+        font-size: 10px;
+        gap: 4px;
+      }
+
+      .auto-toggle span.auto-label {
+        display: none;
+      }
+
+      #chat-panel {
+        left: 8px;
+        right: 8px;
+        top: auto;
+        bottom: 8px;
+        width: auto;
+        max-width: none;
+        height: 54vh;
+        transform: translateY(18px) scale(0.98);
+      }
+
+      #chat-panel.open {
+        transform: translateY(0) scale(1);
+      }
+
+      body.chat-open .hint-pill {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .hint-pill {
+        bottom: 8px;
+        font-size: 9.6px;
+        padding: 5px 11px;
+      }
+
+      .agent-tag {
+        min-width: 96px;
+        padding: 4px 7px;
+      }
+
+      .agent-tag-top {
+        font-size: 10.2px;
+      }
+
+      .agent-tag-role {
+        font-size: 8.6px;
+      }
+
+      .price-grid {
+        gap: 5px;
+      }
+
+      .flavor-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .po-item,
+      .po-shipped-item {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .po-item-right {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+      }
+
+      #speech-bubble {
+        padding: 7px 10px;
+        border-radius: 13px;
+      }
+
+      .speech-text {
+        font-size: 10.5px;
+        line-height: 1.33;
+      }
+
+      #toast {
+        top: 108px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- WebGL 3D Scene Container -->
+  <div id="canvas-container" aria-label="Simulasi 3D Warkop Agent Makaroni Anjay"></div>
+
+  <!-- 3D Projected HTML Overlay (Labels + Bar Button) -->
+  <div id="overlay-layer"></div>
+
+  <!-- Live Speech Bubble (dipisah di luar #overlay-layer agar tidak tertutup panel & tag nama) -->
+  <div id="speech-bubble" class="tail-bottom" role="status" aria-live="polite">
+    <div class="speech-head">
+      <span id="speech-speaker">Ujay</span>
+      <span class="speech-route" id="speech-route">→ Lani</span>
+    </div>
+    <p class="speech-text" id="speech-text"></p>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="top-nav">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">A</div>
+      <div class="brand-text">
+        <span class="brand-title">MAKARONI ANJAY</span>
+        <span class="brand-sub">@manjay_id · Warkop HQ</span>
+      </div>
+    </div>
+
+    <div class="nav-tabs" role="tablist">
+      <button type="button" class="nav-tab active" data-tab="today" role="tab" aria-selected="true">Hari ini</button>
+      <button type="button" class="nav-tab" data-tab="chat" role="tab" aria-selected="false">
+        Diskusi
+        <span class="badge-dot-live" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="catalog" role="tab" aria-selected="false">
+        PO &amp; Menu
+        <span class="badge-count" id="po-badge" style="background: var(--anjay-red);">4</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="decisions" role="tab" aria-selected="false">
+        Keputusan
+        <span class="badge-count" id="decision-badge">4</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="history" role="tab" aria-selected="false">Riwayat</button>
+    </div>
+
+    <div class="nav-actions">
+      <button type="button" class="auto-toggle" id="auto-toggle" aria-pressed="false" title="Mode Otomatis untuk Rekam Layar">
+        <span class="auto-label">Otomatis</span>
+        <span class="switch-track"><span class="switch-thumb"></span></span>
+      </button>
+      <button type="button" class="icon-btn" id="reset-cam-btn" title="Reset Kamera">↺</button>
+    </div>
+  </header>
+
+  <!-- Live AI Agent Discussion Drawer -->
+  <aside id="chat-panel" aria-label="Ruang Diskusi AI Agent Makaroni Anjay">
+    <div class="chat-header">
+      <div class="chat-title-wrap">
+        <h2 class="chat-title">
+          <span class="badge-dot-live" aria-hidden="true"></span>
+          Rapat Tim Makaroni Anjay
+        </h2>
+        <p class="chat-sub" id="chat-topic-title">Rekap PO Kamis 3 Des (Cindy &amp; Miftha)</p>
+      </div>
+      <button type="button" class="chat-close-btn" id="chat-close-btn" aria-label="Tutup Diskusi">×</button>
+    </div>
+
+    <div class="scenario-strip" id="scenario-strip"></div>
+
+    <div class="chat-controls">
+      <div class="chat-ctrl-group">
+        <button type="button" class="ctrl-btn primary" id="chat-play-btn">⏸ Jeda</button>
+        <button type="button" class="ctrl-btn" id="chat-next-btn">Berikutnya ▸</button>
+        <button type="button" class="ctrl-btn walk-on" id="chat-walk-btn" title="Agen menghampiri lawan bicara saat rapat" aria-pressed="true">🚶 Hampiri</button>
+        <button type="button" class="ctrl-btn" id="chat-restart-btn" title="Ulangi Diskusi">↺</button>
+      </div>
+      <span class="chat-progress-text" id="chat-progress-text">0/0</span>
+    </div>
+
+    <div class="chat-messages" id="chat-messages"></div>
+
+    <form class="chat-input-form" id="chat-topic-form">
+      <input type="text" id="chat-topic-input" placeholder="Lempar masalah / ide ke tim..." autocomplete="off" />
+      <button type="submit" class="ctrl-btn primary">Bahas</button>
+    </form>
+  </aside>
+
+  <!-- Bottom Interaction Hint -->
+  <div class="hint-pill">Geser untuk memutar · Cubit/scroll untuk zoom · Ketuk meja untuk membuka</div>
+
+  <!-- Agent Detail Modal -->
+  <div class="modal-backdrop" id="agent-modal" role="dialog" aria-modal="true" aria-labelledby="agent-modal-name">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <div class="agent-avatar-pill" id="agent-modal-avatar">U</div>
+          <div>
+            <h3 class="modal-title" id="agent-modal-name">Ujay</h3>
+            <p class="modal-sub" id="agent-modal-role">Direktur · Meja Eksekutif</p>
+          </div>
+        </div>
+        <button type="button" class="chat-close-btn" data-close-modal aria-label="Tutup">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="agent-progress-box">
+          <div class="agent-progress-head">
+            <span id="agent-modal-task-label">Progres Kerja</span>
+            <span id="agent-modal-pct">50%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="agent-modal-bar" style="width:50%;"></div>
+          </div>
+          <p style="font-size:11px; color:var(--text-muted); margin:7px 0 0;" id="agent-modal-active-task"></p>
+        </div>
+
+        <div>
+          <span class="form-label">Daftar Sub-Tugas (Centang untuk Update Progres)</span>
+          <div class="subtask-list" id="agent-subtask-list"></div>
+        </div>
+
+        <form id="agent-add-subtask-form" style="display:flex; gap:7px;">
+          <input type="text" class="form-control" id="agent-new-subtask" placeholder="Tambah tugas baru untuk agen ini..." />
+          <button type="submit" class="btn btn-primary" style="flex-shrink:0;">+ Tambah</button>
+        </form>
+
+        <div class="modal-footer-btns">
+          <button type="button" class="btn" data-close-modal>Tutup</button>
+          <button type="button" class="btn btn-dark" id="agent-discuss-btn">💬 Bahas di Diskusi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Assign Task Modal -->
+  <div class="modal-backdrop" id="task-modal" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
+    <div class="modal-card">
+      <div class="modal-header" style="background: var(--coral);">
+        <div class="modal-title-group">
+          <div class="agent-avatar-pill" style="background: rgba(255,255,255,0.22);">✦</div>
+          <div>
+            <h3 class="modal-title" id="task-modal-title">Titip Tugas Baru</h3>
+            <p class="modal-sub" style="color: rgba(255,255,255,0.88);">Langsung masuk ke meja AI agent pilihanmu</p>
+          </div>
+        </div>
+        <button type="button" class="chat-close-btn" data-close-modal aria-label="Tutup">×</button>
+      </div>
+      <form class="modal-body" id="assign-task-form">
+        <div>
+          <label class="form-label" for="assign-agent-select">Pilih AI Agent</label>
+          <select class="form-control" id="assign-agent-select">
+            <option value="ujay">Ujay — Direktur</option>
+            <option value="lani">Lani — Procurement</option>
+            <option value="jae">Jae — PM</option>
+            <option value="ayuni">Ayuni — Content Creator</option>
+          </select>
+        </div>
+        <div>
+          <label class="form-label" for="assign-task-text">Instruksi Tugas</label>
+          <textarea class="form-control" id="assign-task-text" placeholder="Contoh: Rekap ulang stok bumbu Balado &amp; Keju Asin untuk PO minggu depan..." required></textarea>
+        </div>
+        <div class="modal-footer-btns">
+          <button type="button" class="btn" data-close-modal>Batal</button>
+          <button type="submit" class="btn btn-primary">Kirim Tugas</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Makaroni Anjay Official Catalog, Sticker Label & Pre-Order Modal -->
+  <div class="modal-backdrop" id="catalog-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-modal-title">
+    <div class="modal-card">
+      <div class="modal-header" style="background: var(--anjay-red-dark);">
+        <div class="modal-title-group">
+          <div style="width:28px;height:28px;background:#fff;border:2px solid #fff;border-radius:7px;color:#dc263d;display:flex;align-items:center;justify-content:center;font-family:'Dancing Script',Georgia,cursive;font-size:19px;font-weight:700;flex-shrink:0;">A</div>
+          <div>
+            <h3 class="modal-title" id="catalog-modal-title">Produk &amp; Rekap PO</h3>
+            <p class="modal-sub" style="color:rgba(255,255,255,0.88);">Open PO Kamis 3 Des 2026 · @manjay_id</p>
+          </div>
+        </div>
+        <button type="button" class="chat-close-btn" data-close-modal aria-label="Tutup">×</button>
+      </div>
+      <div class="modal-body">
+        <!-- Replica of Official Red/White Makaroni Anjay Sticker Label -->
+        <div class="sticker-card">
+          <div class="sticker-logo-box">A</div>
+          <h4 class="sticker-title">MAKARONI</h4>
+          <div class="sticker-anjay">Anjay</div>
+          <div class="sticker-tagline">Pedasnya Mantap Anjay</div>
+          <div class="sticker-ig">
+            <span class="sticker-ig-icon" aria-hidden="true">◎</span>
+            <span>manjay_id</span>
+          </div>
+          <div class="sticker-flavor-box">
+            <div class="sticker-flavor-head">Pilihan Rasa (Ketuk untuk Simulasi Centang Label)</div>
+            <div class="flavor-grid" id="sticker-flavor-grid"></div>
+          </div>
+        </div>
+
+        <!-- Official Price List -->
+        <div>
+          <div class="po-section-head" style="margin-bottom:7px;">
+            <span>💰 Daftar Harga Resmi</span>
+            <span style="font-size:10px;color:var(--text-muted);font-weight:700;">Bisa mix rasa!</span>
+          </div>
+          <div class="price-grid">
+            <div class="price-card">
+              <div class="price-card-pkg">Kemasan Plastik</div>
+              <div class="price-card-val">Rp8.000</div>
+            </div>
+            <div class="price-card">
+              <div class="price-card-pkg">Thinwall 350 ml</div>
+              <div class="price-card-val">Rp15.000</div>
+            </div>
+            <div class="price-card">
+              <div class="price-card-pkg">Thinwall 500 ml</div>
+              <div class="price-card-val">Rp25.000</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real Pre-Order List -->
+        <div>
+          <div class="po-section-head" style="margin-bottom:7px;">
+            <span>📋 Rekap PO Masuk</span>
+            <span class="po-total-pill" id="po-total-pill">Estimasi Total Rp73.000</span>
+          </div>
+          <div class="po-list" id="po-list"></div>
+          <!-- Arsip Pesanan Terkirim (default tertutup agar daftar PO aktif tetap bersih) -->
+          <div class="po-shipped-wrap" id="po-shipped-wrap" style="display:none;">
+            <button type="button" class="po-shipped-toggle" id="po-shipped-toggle" aria-expanded="false">
+              <span id="po-shipped-label">📦 Arsip Sudah Dikirim (0)</span>
+              <span id="po-shipped-chevron">▾</span>
+            </button>
+            <div class="po-shipped-list" id="po-shipped-list" style="display:none;"></div>
+          </div>
+        </div>
+
+        <!-- Quick Add PO Form -->
+        <form class="po-quick-form" id="po-add-form">
+          <input class="form-control" id="po-name-input" type="text" placeholder="Nama pemesan" required />
+          <select class="form-control" id="po-pkg-select">
+            <option value="plastik">Plastik · Rp8.000</option>
+            <option value="tw350" selected>TW 350 ml · Rp15.000</option>
+            <option value="tw500">TW 500 ml · Rp25.000</option>
+          </select>
+          <input class="form-control full" id="po-flavor-input" type="text" placeholder="Rasa &amp; level (cth: Balado + Keju, P.B Aja)" required />
+          <button type="submit" class="btn btn-primary full">+ Catat Pesanan PO Baru</button>
+        </form>
+
+        <div class="modal-footer-btns">
+          <button type="button" class="btn btn-dark" id="copy-po-wa-btn">📲 Salin Broadcast WA</button>
+          <button type="button" class="btn" id="discuss-po-btn">💬 Bahas di Diskusi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Decisions Modal -->
+  <div class="modal-backdrop" id="decisions-modal" role="dialog" aria-modal="true" aria-labelledby="decisions-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <div class="agent-avatar-pill" style="background: var(--amber);">✓</div>
+          <div>
+            <h3 class="modal-title" id="decisions-modal-title">Keputusan Pending</h3>
+            <p class="modal-sub">Keputusan final tersimpan otomatis &amp; tidak ditanyakan lagi</p>
+          </div>
+        </div>
+        <button type="button" class="chat-close-btn" data-close-modal aria-label="Tutup">×</button>
+      </div>
+      <div class="modal-body" id="decisions-list"></div>
+    </div>
+  </div>
+
+  <!-- History Modal -->
+  <div class="modal-backdrop" id="history-modal" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <div class="agent-avatar-pill" style="background: var(--blue);">🕒</div>
+          <div>
+            <h3 class="modal-title" id="history-modal-title">Riwayat Aktivitas</h3>
+            <p class="modal-sub">Catatan rapat, PO &amp; perubahan tugas terbaru</p>
+          </div>
+        </div>
+        <button type="button" class="chat-close-btn" data-close-modal aria-label="Tutup">×</button>
+      </div>
+      <div class="modal-body" id="history-list"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Error Fallback Overlay -->
+  <div id="error-overlay" role="alert">
+    <div class="error-box">
+      <h2>Gagal Memuat Scene 3D</h2>
+      <p id="error-message">Browser atau koneksi kamu belum bisa memuat engine 3D WebGL (Three.js). Pastikan internet aktif lalu coba muat ulang.</p>
+      <button type="button" class="btn btn-primary" onclick="location.reload()">Muat Ulang Halaman</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+         1. UTILITY HELPERS & PERSISTENCE (localStorage)
+         ===================================================================== */
+      const STORAGE_KEY = 'warkop_anjay_state_v1';
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatRp(num) {
+        return 'Rp' + Number(num || 0).toLocaleString('id-ID');
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.remove('show');
+        }, 2600);
+      }
+
+      function showFatalError(msg) {
+        const ov = document.getElementById('error-overlay');
+        const txt = document.getElementById('error-message');
+        if (txt) txt.textContent = msg;
+        if (ov) ov.classList.add('show');
+      }
+
+      function nowTimeLabel() {
+        try {
+          const d = new Date();
+          return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        } catch (e) {
+          return 'Baru';
+        }
+      }
+
+      function nowDateTimeLabel() {
+        try {
+          const d = new Date();
+          const tgl = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+          const jam = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+          return `${tgl} · ${jam}`;
+        } catch (e) {
+          return nowTimeLabel();
+        }
+      }
+
+      /* =====================================================================
+         2. APPLICATION DATA (MAKARONI ANJAY · @manjay_id)
+         ===================================================================== */
+      const agents = [
+        {
+          id: 'ujay',
+          name: 'Ujay',
+          role: 'Direktur',
+          deskNote: 'Meja Eksekutif · Margin & Harga Makaroni Anjay',
+          accent: '#f59e0b',
+          shirt: '#d97706',
+          hair: '#2a1d15',
+          skin: '#f1c29b',
+          style: 'cap',
+          status: 'Aktif',
+          activeTask: 'Jaga margin Plastik Rp8rb, TW 350ml Rp15rb, TW 500ml Rp25rb',
+          x: -3.7,
+          z: -1.9,
+          rotY: 0.25,
+          subtasks: [
+            { text: 'Tetapkan daftar harga resmi (8rb / 15rb / 25rb)', done: true },
+            { text: 'Validasi aturan mix 2–3 bumbu tanpa rugi HPP', done: true },
+            { text: 'Putuskan biaya tambahan jika mix 3 rasa di TW 500ml', done: false, decisionId: 'd2' },
+            { text: 'Sign-off target slot PO berikutnya @manjay_id', done: false }
+          ]
+        },
+        {
+          id: 'lani',
+          name: 'Lani',
+          role: 'Procurement',
+          deskNote: 'Meja Tengah · 6 Bumbu, Plastik & Thinwall',
+          accent: '#10b981',
+          shirt: '#059669',
+          hair: '#3f2718',
+          skin: '#f3c6a5',
+          style: 'hijab',
+          hijabColor: '#065f46',
+          status: 'Aktif',
+          activeTask: 'Amankan stok 6 bumbu rasa, plastik bening & Thinwall 350/500ml',
+          x: -0.2,
+          z: -0.35,
+          rotY: 0,
+          subtasks: [
+            { text: 'Cek stok bumbu Balado, BBQ, Keju Asin, Jagung Bakar, Ayam Bakar, Asin', done: true },
+            { text: 'Siapkan stok Thinwall 350ml, 500ml & plastik bening', done: true },
+            { text: 'Restock cabai bubuk untuk level P.B Aja, P.Bener & P.Anjay', done: false, decisionId: 'd3' },
+            { text: 'Cetak batch baru stiker label merah @manjay_id', done: false, decisionId: 'd3' }
+          ]
+        },
+        {
+          id: 'jae',
+          name: 'Jae',
+          role: 'PM',
+          deskNote: 'Meja Koordinasi · Rekap PO & QC Labeling',
+          accent: '#3b82f6',
+          shirt: '#2563eb',
+          hair: '#1f1916',
+          skin: '#edc09a',
+          style: 'glasses',
+          status: 'Fokus',
+          activeTask: 'Rekap PO Cindy & Miftha + centang biru label sesuai varian',
+          x: 3.7,
+          z: 0.75,
+          rotY: -0.28,
+          subtasks: [
+            { text: 'Input order Cindy (TW 350ml Balado + Keju, P.B Aja)', done: true },
+            { text: 'Input order Miftha #2 & #3 (2 pcs TW 500ml)', done: true },
+            { text: 'Konfirmasi kemasan order Miftha #4 (Balado P.Anjay)', done: false, decisionId: 'd1' },
+            { text: 'QC centang biru label rasa & level pedas sebelum kirim', done: false }
+          ]
+        },
+        {
+          id: 'ayuni',
+          name: 'Ayuni',
+          role: 'Content Creator',
+          deskNote: 'Meja Kreatif · IG @manjay_id & Broadcast WA',
+          accent: '#ec4899',
+          shirt: '#db2777',
+          hair: '#2a1c14',
+          skin: '#f6cca9',
+          style: 'bun',
+          status: 'Aktif',
+          activeTask: 'Promosi PO @manjay_id & edukasi 3 level pedas (P.B Aja–P.Anjay)',
+          x: -0.5,
+          z: 3.1,
+          rotY: 0.12,
+          subtasks: [
+            { text: 'Rilis teks broadcast Open PO WA "Pedasnya Mantap, Anjay!"', done: true },
+            { text: 'Upload foto kemasan plastik & Thinwall berstiker @manjay_id', done: true },
+            { text: 'Buat highlight IG pilihan 6 rasa & 3 level pedas', done: true },
+            { text: 'Bikin konten reaksi P.Anjay vs P.Bener vs P.B Aja', done: false, decisionId: 'd4' }
+          ]
+        }
+      ];
+
+      const INITIAL_DECISIONS = [
+        {
+          id: 'd1',
+          agentId: 'jae',
+          agentName: 'Jae · PM',
+          accent: '#3b82f6',
+          priority: 'Penting',
+          title: 'Konfirmasi kemasan order Miftha #4 (Balado P.Anjay)',
+          desc: 'Pilih kemasan final untuk order #4 Miftha. Setelah disetujui, pilihan langsung dikunci di rekap PO dan tidak ditanyakan lagi.',
+          defaultOutcome: 'Kemasan order Miftha #4 ditetapkan.'
+        },
+        {
+          id: 'd2',
+          agentId: 'ujay',
+          agentName: 'Ujay · Direktur',
+          accent: '#f59e0b',
+          priority: 'Normal',
+          title: 'Aturan mix 3 bumbu di Thinwall 500 ml',
+          desc: 'Order Miftha #2 menggabungkan Jagung Bakar + Balado + Keju. Tetapkan harga tetap Rp25.000 dengan rasio 1/3 per bumbu.',
+          defaultOutcome: 'Mix 3 bumbu di TW 500 ml tetap Rp25.000 (rasio 1/3 per bumbu).'
+        },
+        {
+          id: 'd3',
+          agentId: 'lani',
+          agentName: 'Lani · Procurement',
+          accent: '#10b981',
+          priority: 'Penting',
+          title: 'Restock cabai bubuk & stiker merah @manjay_id',
+          desc: 'Level P.Anjay paling banyak diminta. Setujui pembelian cadangan cabai bubuk dan cetak batch stiker merah baru.',
+          defaultOutcome: 'Restock cabai bubuk & cetak batch stiker merah disetujui.'
+        },
+        {
+          id: 'd4',
+          agentId: 'ayuni',
+          agentName: 'Ayuni · Content Creator',
+          accent: '#ec4899',
+          priority: 'Normal',
+          title: 'Posting konten reaksi P.Anjay vs P.Bener vs P.B Aja',
+          desc: 'Naikkan interaksi IG @manjay_id menjelang Open PO dengan video uji level pedas dan close-up kemasan berstiker resmi.',
+          defaultOutcome: 'Jadwal posting konten reaksi 3 level pedas disetujui.'
+        }
+      ];
+
+      const DECISION_KEYWORDS = {
+        d1: /miftha\s*#?4|order\s*#?4|kemasan\s+miftha|balado\s+p\.?\s*anjay/i,
+        d2: /mix\s*3\s*(bumbu|rasa)|3\s*(bumbu|rasa)|aturan\s+mix|takaran\s+mix/i,
+        d3: /restock\s+cabai|cabai\s+bubuk|stiker\s+merah|batch\s+stiker/i,
+        d4: /konten\s+reaksi|uji\s+level\s+pedas|p\.?\s*anjay\s*vs\s*p\.?\s*bener/i
+      };
+
+      let decisions = INITIAL_DECISIONS.map((d) => Object.assign({}, d));
+      let resolvedDecisions = []; // Final decisions (read-only archive, never asked again)
+      let isResolvedDrawerOpen = false;
+      let d1SelectedPkg = 'plastik';
+
+      let historyLog = [
+        { time: '08:15', text: 'Open PO Kamis 3 Des 2026 dibuka untuk @manjay_id.' },
+        { time: '09:40', text: 'Order Cindy masuk: TW 350 ml Balado + Keju (P.B Aja).' },
+        { time: '10:25', text: 'Order Miftha #2–#4 dicatat; #4 perlu konfirmasi kemasan.' },
+        { time: '11:10', text: 'Tim bersiap rapat koordinasi bumbu & strategi promosi.' }
+      ];
+
+      const PKG_MAP = {
+        plastik: { label: 'Plastik', price: 8000 },
+        tw350: { label: 'Thinwall 350 ml', price: 15000 },
+        tw500: { label: 'Thinwall 500 ml', price: 25000 }
+      };
+
+      const OFFICIAL_FLAVORS = [
+        'BALADO', 'JAGUNG BAKAR', 'P.B AJA',
+        'BARBEQUE', 'AYAM BAKAR', 'P.BENER',
+        'KEJU ASIN', 'ASIN', 'P.ANJAY'
+      ];
+
+      let poOrders = [
+        {
+          id: 'po1',
+          buyer: 'Cindy',
+          pkg: 'tw350',
+          qty: 1,
+          detail: 'Balado + Keju, pedes dikit (P.B Aja)',
+          note: ''
+        },
+        {
+          id: 'po2',
+          buyer: 'Miftha',
+          pkg: 'tw500',
+          qty: 1,
+          detail: 'Jagung Bakar + Balado + Keju (P.Anjay)',
+          note: 'Mix 3 rasa · cek takaran bumbu'
+        },
+        {
+          id: 'po3',
+          buyer: 'Miftha',
+          pkg: 'tw500',
+          qty: 1,
+          detail: 'Jagung Bakar + Keju',
+          note: 'Tanya level pedas jika perlu'
+        },
+        {
+          id: 'po4',
+          buyer: 'Miftha',
+          pkg: 'plastik',
+          qty: 1,
+          detail: 'Balado (P.Anjay)',
+          note: 'Kemasan belum disebut · default Plastik',
+          locked: false
+        }
+      ];
+
+      let shippedOrders = [];
+      let isShippedDrawerOpen = false;
+
+      function savePersistedState() {
+        try {
+          if (typeof localStorage === 'undefined') return;
+          const subtasksByAgent = {};
+          agents.forEach((ag) => {
+            subtasksByAgent[ag.id] = ag.subtasks;
+          });
+          const payload = {
+            version: 1,
+            resolvedDecisions,
+            poOrders,
+            shippedOrders,
+            historyLog,
+            subtasksByAgent
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (err) {
+          // Safe ignore inside restricted storage/sandbox contexts
+        }
+      }
+
+      function loadPersistedState() {
+        try {
+          if (typeof localStorage === 'undefined') return;
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const data = JSON.parse(raw);
+          if (!data || typeof data !== 'object') return;
+
+          if (Array.isArray(data.resolvedDecisions)) {
+            resolvedDecisions = data.resolvedDecisions;
+          }
+          if (Array.isArray(data.poOrders)) {
+            poOrders = data.poOrders;
+          }
+          if (Array.isArray(data.shippedOrders)) {
+            shippedOrders = data.shippedOrders;
+          }
+          if (Array.isArray(data.historyLog) && data.historyLog.length > 0) {
+            historyLog = data.historyLog;
+          }
+          if (data.subtasksByAgent && typeof data.subtasksByAgent === 'object') {
+            agents.forEach((ag) => {
+              const saved = data.subtasksByAgent[ag.id];
+              if (Array.isArray(saved) && saved.length > 0) {
+                ag.subtasks = saved;
+              }
+            });
+          }
+
+          // Saring keputusan yang sudah pernah diambil agar tidak ditanyakan ulang setelah refresh
+          const decidedIds = new Set(resolvedDecisions.map((r) => r.id));
+          decisions = INITIAL_DECISIONS
+            .filter((d) => !decidedIds.has(d.id))
+            .map((d) => Object.assign({}, d));
+
+          // Pastikan sub-tugas yang terkait keputusan final selalu berstatus selesai
+          agents.forEach((ag) => {
+            ag.subtasks.forEach((s) => {
+              if (s.decisionId && decidedIds.has(s.decisionId)) {
+                s.done = true;
+              }
+            });
+          });
+
+          // Sinkronkan default pilihan d1 dengan kemasan order Miftha #4
+          const po4 = poOrders.find((p) => p.id === 'po4');
+          if (po4) {
+            d1SelectedPkg = po4.pkg === 'tw350' ? 'tw350' : 'plastik';
+            if (decidedIds.has('d1')) {
+              const d1Res = resolvedDecisions.find((r) => r.id === 'd1');
+              po4.locked = true;
+              if (d1Res && d1Res.status === 'approved') {
+                po4.note = 'Keputusan final: ' + (PKG_MAP[po4.pkg] ? PKG_MAP[po4.pkg].label : 'Plastik');
+              }
+            }
+          }
+        } catch (err) {
+          // Ignore corrupted storage safely
+        }
+      }
+
+      function getResolvedDecision(id) {
+        return resolvedDecisions.find((r) => r.id === id) || null;
+      }
+
+      function isDecisionResolved(id) {
+        return Boolean(getResolvedDecision(id));
+      }
+
+      function findMatchingResolvedDecision(text) {
+        if (!text || resolvedDecisions.length === 0) return null;
+        const lower = String(text).toLowerCase();
+        for (let i = 0; i < resolvedDecisions.length; i++) {
+          const res = resolvedDecisions[i];
+          const re = DECISION_KEYWORDS[res.id];
+          if (re && re.test(lower)) return res;
+          const titleLower = String(res.title || '').toLowerCase();
+          if (titleLower.length > 8 && lower.includes(titleLower)) return res;
+        }
+        return null;
+      }
+
+      function addHistory(text) {
+        historyLog.unshift({ time: nowTimeLabel(), text });
+        if (historyLog.length > 40) historyLog.pop();
+        savePersistedState();
+        if (document.getElementById('history-modal').classList.contains('open')) {
+          renderHistory();
+        }
+      }
+
+      function getAgentById(id) {
+        return agents.find((a) => a.id === id) || agents[0];
+      }
+
+      function computeProgress(agent) {
+        if (!agent || !agent.subtasks || agent.subtasks.length === 0) return 0;
+        const done = agent.subtasks.filter((s) => s.done).length;
+        return Math.round((done / agent.subtasks.length) * 100);
+      }
+
+      /* =====================================================================
+         3. LIVE DISCUSSION SCENARIOS (DECISION-AWARE · NEVER RE-ASK)
+         ===================================================================== */
+      const CHAT_SCENARIOS = [
+        {
+          key: 'po_des3',
+          chip: 'Rekap PO 3 Des',
+          title: 'Rekap PO Kamis 3 Des (Cindy & Miftha)',
+          decisionIds: ['d1', 'd3']
+        },
+        {
+          key: 'mix_rasa',
+          chip: 'Standar 6 Rasa',
+          title: 'Standar Takaran Mix 6 Rasa & 3 Level Pedas',
+          decisionIds: ['d2', 'd4']
+        },
+        {
+          key: 'margin_kemasan',
+          chip: 'Margin Kemasan',
+          title: 'Strategi Harga Plastik vs Thinwall 350/500 ml',
+          decisionIds: ['d2']
+        }
+      ];
+
+      function buildLiveScenario(scMeta) {
+        if (!scMeta) return null;
+        if (scMeta.isCustom) return scMeta;
+
+        const r1 = getResolvedDecision('d1');
+        const r2 = getResolvedDecision('d2');
+        const r3 = getResolvedDecision('d3');
+        const r4 = getResolvedDecision('d4');
+
+        if (scMeta.key === 'po_des3') {
+          const activePoCount = poOrders.length;
+          const poSummaryMsg = activePoCount === 0
+            ? 'Semua pesanan PO Kamis 3 Des sudah selesai dikirim ke pembeli! Tidak ada antrean kemasan yang tertahan.'
+            : (r1
+              ? `Siap Bos! Ada ${activePoCount} PO aktif. Order #4 Miftha sudah final (${r1.outcomeText}), jadi nggak perlu ditanyakan ulang lagi.`
+              : `Siap Bos! Masuk ${activePoCount} item aktif, termasuk order #4 Miftha Balado P.Anjay yang masih menunggu konfirmasi kemasan.`);
+
+          const laniMsg = r3
+            ? `Info final: ${r3.outcomeText}. Stok Thinwall 350/500 ml dan plastik sudah siap jalan produksi.`
+            : 'Aman! Thinwall 350 & 500 ml ready, plastik juga aman. Tinggal pastiin restock cabai bubuk P.Anjay & stiker merah baru.';
+
+          const ayuniMsg = r1
+            ? 'Karena kemasan order #4 Miftha sudah dikunci, aku langsung fokus siapkan foto label centang biru buat IG @manjay_id!'
+            : 'Aku bantu followup konfirmasi kemasan order #4 Miftha via WA sekaligus siapkan foto label centang biru buat IG @manjay_id!';
+
+          const resolution = [];
+          if (!r1) resolution.push('Jae konfirmasi ke Miftha apakah order #4 pakai Plastik (Rp8.000) atau TW 350 ml (Rp15.000).');
+          if (!r3) resolution.push('Lani cek ulang takaran cabai bubuk P.Anjay dan stok stiker merah @manjay_id.');
+          resolution.push(activePoCount === 0
+            ? 'Seluruh PO selesai — siap buka slot Open PO batch berikutnya!'
+            : 'Ayuni unggah teaser foto kemasan berstiker centang biru di @manjay_id.');
+
+          return {
+            key: scMeta.key,
+            chip: scMeta.chip,
+            title: scMeta.title,
+            messages: [
+              { from: 'ujay', to: 'jae', text: 'Jae, update total PO Kamis 3 Des gimana? Pastikan keputusan yang sudah diambil langsung jalan.' },
+              { from: 'jae', to: 'ujay', text: poSummaryMsg, isDecidedNotice: Boolean(r1) },
+              { from: 'jae', to: 'lani', text: 'Lani, stok Thinwall 500 ml dan bumbu Jagung Bakar + Balado + Keju aman buat produksi?' },
+              { from: 'lani', to: 'jae', text: laniMsg, isDecidedNotice: Boolean(r3) },
+              { from: 'ayuni', to: 'jae', text: ayuniMsg, isDecidedNotice: Boolean(r1) }
+            ],
+            resolution,
+            subtaskAdd: r1 ? null : { agentId: 'jae', decisionId: 'd1', text: 'Konfirmasi kemasan WA order Miftha #4 (Balado P.Anjay)' }
+          };
+        }
+
+        if (scMeta.key === 'mix_rasa') {
+          const openerText = r2
+            ? `Pengingat tim: keputusan mix 3 bumbu di TW 500 ml sudah final (${r2.outcomeText}). Langsung kita jalankan tanpa dibahas ulang.`
+            : 'Ujay, order Miftha #2 campur Jagung Bakar + Balado + Keju di 1 TW 500 ml. Takarannya kita bagi rata biar nggak keasinan?';
+
+          const ujayReply = r2
+            ? 'Sip, tidak perlu ditanyakan lagi. Fokus saja jaga konsistensi rasa di dapur produksi!'
+            : 'Bener! Pakai rasio sepertiga per bumbu untuk mix 3 rasa, jadi gurih kejunya tetap terasa dan baladonya nampol.';
+
+          const ayuniReply = r4
+            ? `Jadwal konten level pedas juga sudah beres (${r4.outcomeText}). Aku lanjut produksi visual story highlight 6 rasa!`
+            : 'Siap! Sekalian aku bikin kartu panduan singkat 6 rasa (Balado, BBQ, Keju Asin, Jagung Bakar, Ayam Bakar, Asin) buat story highlight.';
+
+          const resolution = [];
+          if (!r2) resolution.push('Gunakan rasio 1/3 per bumbu untuk pesanan mix 3 rasa agar rasa tetap seimbang.');
+          resolution.push('Tandai stiker merah dengan pulpen biru sesuai kombinasi rasa & level pedas.');
+          if (!r4) resolution.push('Ayuni tambahkan highlight panduan level pedas di IG @manjay_id.');
+
+          return {
+            key: scMeta.key,
+            chip: scMeta.chip,
+            title: scMeta.title,
+            messages: [
+              { from: 'lani', to: 'ujay', text: openerText, isDecidedNotice: Boolean(r2) },
+              { from: 'ujay', to: 'lani', text: ujayReply, isDecidedNotice: Boolean(r2) },
+              { from: 'jae', to: 'ayuni', text: 'Biar nggak salah kirim, pastikan info P.B Aja, P.Bener, sama P.Anjay tertulis jelas di caption PO & stiker label.' },
+              { from: 'ayuni', to: 'ujay', text: ayuniReply, isDecidedNotice: Boolean(r4) }
+            ],
+            resolution,
+            subtaskAdd: r2 ? null : { agentId: 'lani', decisionId: 'd2', text: 'Buat takaran sendok baku untuk mix 2 & 3 bumbu' }
+          };
+        }
+
+        // margin_kemasan
+        const mixNote = r2
+          ? `Untuk aturan mix 3 bumbu sudah dikunci (${r2.outcomeText}). Sekarang fokus kita tekan modal kemasan.`
+          : 'Harga sekarang Plastik Rp8.000, TW 350 ml Rp15.000, TW 500 ml Rp25.000. Biaya kemasan Thinwall paling besar di mana?';
+
+        return {
+          key: scMeta.key,
+          chip: scMeta.chip,
+          title: scMeta.title,
+          messages: [
+            { from: 'ujay', to: 'lani', text: mixNote, isDecidedNotice: Boolean(r2) },
+            { from: 'lani', to: 'ujay', text: 'Di tutup Thinwall dan stiker glossy merah. Kalau kita beli paket isi 100 pcs, harga modal bisa turun sekitar 18%!' },
+            { from: 'ayuni', to: 'ujay', text: 'Di konten, kita bisa dorong pembeli upgrade ke TW 500 ml buat sharing ramean biar margin makin tebal.' },
+            { from: 'jae', to: 'ujay', text: 'Oke, nanti tiap broadcast WA aku tambahin rekomendasi "Best Seller: TW 500 ml bisa mix rasa!".' }
+          ],
+          resolution: [
+            'Lani bandingkan supplier Thinwall & stiker kemasan grosir per 100 pcs.',
+            'Ayuni promosikan paket TW 500 ml sebagai ukuran paling hemat untuk sharing.',
+            'Jae perbarui copywriting broadcast WA dengan rekomendasi ukuran favorit.'
+          ],
+          subtaskAdd: { agentId: 'ayuni', text: 'Buat slide IG perbandingan isi Plastik vs TW 350 vs TW 500 ml' }
+        };
+      }
+
+      function buildCustomScenario(topic) {
+        const shortTitle = topic.length > 34 ? topic.slice(0, 34) + '…' : topic;
+
+        // Jika topik cocok dengan keputusan yang sudah diambil, jangan dibuka/ditanyakan ulang!
+        const matchedResolved = findMatchingResolvedDecision(topic);
+        if (matchedResolved) {
+          const owner = getAgentById(matchedResolved.agentId);
+          return {
+            key: 'decided_' + Date.now(),
+            chip: 'Sudah Final',
+            title: shortTitle,
+            isCustom: true,
+            messages: [
+              { from: 'ujay', to: owner.id, text: `Tim, ada bahasan "${topic}". Ini sudah pernah kita putuskan sebelumnya, kan?` },
+              {
+                from: owner.id,
+                to: 'ujay',
+                isDecidedNotice: true,
+                text: `Betul Bos! "${matchedResolved.title}" sudah final (${matchedResolved.status === 'approved' ? 'Disetujui' : 'Diarsipkan'} · ${matchedResolved.outcomeText}). Tidak perlu ditanyakan ulang — tim langsung lanjut eksekusi!`
+              }
+            ],
+            resolution: [
+              `Keputusan sudah dikunci (${matchedResolved.decidedAt}) dan tidak dibuka kembali.`,
+              `Hasil final: ${matchedResolved.outcomeText}`
+            ],
+            subtaskAdd: null
+          };
+        }
+
+        const lower = topic.toLowerCase();
+        const isSpicy = /pedas|cabai|p\.?anjay|p\.?bener|p\.?b aja|level/.test(lower);
+        const isFlavor = /balado|bbq|barbeque|keju|jagung|ayam|asin|bumbu|mix/.test(lower);
+        const isPackaging = /plastik|thinwall|tw|stiker|label|harga|8000|15000|25000|8rb|15rb|25rb|margin|modal/.test(lower);
+        const isOrder = /po|cindy|miftha|order|pesan|wa|whatsapp|kirim|ongkir/.test(lower);
+
+        let openerTo = 'jae';
+        let reply2 = `Oke Bos, aku koordinasikan poin "${topic}" bareng tim supaya eksekusinya rapi dan nggak bentrok jadwal PO.`;
+        let reply3 = 'Aku langsung cek stok kemasan, bumbu, dan kebutuhan stiker merah @manjay_id agar aman.';
+        let reply4 = 'Sekalian aku siapkan update konten & caption WA-nya biar pembeli langsung paham!';
+        let taskTarget = 'jae';
+
+        if (isFlavor || isSpicy) {
+          openerTo = 'lani';
+          reply2 = `Soal "${topic}", aku cek stok 6 bumbu (Balado, BBQ, Keju Asin, Jagung Bakar, Ayam Bakar, Asin) dan takaran cabai P.B Aja–P.Anjay sekarang.`;
+          reply3 = 'Bagus! Nanti Jae pastiin setiap label dicentang biru tepat sesuai kombinasi rasa & level pedas yang dipilih.';
+          reply4 = 'Aku bisa bikin reels singkat uji rasa biar varian itu makin dilirik di @manjay_id!';
+          taskTarget = 'lani';
+        } else if (isPackaging) {
+          openerTo = 'lani';
+          reply2 = `Untuk "${topic}", kita jaga margin dari harga resmi Plastik Rp8rb, TW 350 ml Rp15rb, dan TW 500 ml Rp25rb lewat pembelian kemasan grosir.`;
+          reply3 = 'Aku bantu hitung ulang HPP per ukuran plus biaya stiker merahnya biar tetap untung sehat.';
+          reply4 = 'Nanti aku tonjolkan keunggulan Thinwall yang rapi & kedap udara saat bikin foto katalog.';
+          taskTarget = 'ujay';
+        } else if (isOrder) {
+          openerTo = 'jae';
+          reply2 = `Siap! Terkait "${topic}", aku periksa ulang rekap order aktif terbaru supaya tidak ada yang terlewat.`;
+          reply3 = 'Aku siapkan plastik/Thinwall & bumbu sesuai total pcs dari rekap Jae.';
+          reply4 = 'Aku bantu siapkan template pesan broadcast WA biar konfirmasi ke pembeli lebih cepat.';
+          taskTarget = 'jae';
+        }
+
+        return {
+          key: 'custom_' + Date.now(),
+          chip: 'Topik Baru',
+          title: shortTitle,
+          isCustom: true,
+          messages: [
+            { from: 'ujay', to: openerTo, text: `Tim, ada bahasan baru dari pemilik: "${topic}". Gimana langkah paling cepat & aman buat Makaroni Anjay?` },
+            { from: openerTo, to: 'ujay', text: reply2 },
+            { from: openerTo === 'lani' ? 'jae' : 'lani', to: 'ayuni', text: reply3 },
+            { from: 'ayuni', to: 'ujay', text: reply4 }
+          ],
+          resolution: [
+            `Fokus tindak lanjut: ${topic}.`,
+            `Penanggung jawab utama: ${getAgentById(taskTarget).name} (${getAgentById(taskTarget).role}).`,
+            'Selaraskan komunikasi promo IG @manjay_id dan rekap broadcast WA sebelum produksi dimulai.'
+          ],
+          subtaskAdd: { agentId: taskTarget, text: `[Topik] ${shortTitle}` }
+        };
+      }
+
+      /* =====================================================================
+         4. THREE.JS 3D SCENE (WARKOP AGENT · MAKARONI ANJAY HQ)
+         ===================================================================== */
+      let scene = null;
+      let camera = null;
+      let renderer = null;
+      let worldGroup = null;
+      let steamParticles = [];
+      let palmFrondGroups = [];
+      let agentMeshes = {};
+      let barHitMeshes = [];
+      let agentTagEls = {};
+      let barTagEl = null;
+
+      // Walking & Corridor Pathfinding (Anti-nabrak meja & bar)
+      let walkMode = true;
+      let activeTurnToken = 0;
+      const WALK_SPEED = 3.6;
+      const WALK_HUB = { x: 0.95, z: 1.75 };
+      const WALK_WEST = { x: -2.1, z: 0.75 };
+      const WALK_AYUNI_BACK = { x: 0.75, z: 4.25 };
+      const WALK_AYUNI_SIDE = { x: 0.95, z: 3.25 };
+
+      function normalizeAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      function toWorldXZ(agent, lx, lz) {
+        const r = agent.rotY || 0;
+        const c = Math.cos(r);
+        const s = Math.sin(r);
+        return {
+          x: agent.x + lx * c + lz * s,
+          z: agent.z - lx * s + lz * c
+        };
+      }
+
+      function computeAgentSpots(agent) {
+        const seatXZ = toWorldXZ(agent, -0.05, 0.86);
+        const standBack = toWorldXZ(agent, -0.05, 1.32);
+        const visitMap = {
+          ujay: { x: -2.05, z: -0.75 },
+          lani: { x: 1.15, z: 0.85 },
+          jae: { x: 2.15, z: 1.15 },
+          ayuni: WALK_AYUNI_SIDE
+        };
+        return {
+          seat: { x: seatXZ.x, z: seatXZ.z, rotY: agent.rotY || 0 },
+          standBack,
+          visit: visitMap[agent.id] || WALK_HUB
+        };
+      }
+
+      function getPathToHubFromCurrent(agentId, pos) {
+        const entry = agentMeshes[agentId];
+        if (!entry) return [WALK_HUB];
+        if (entry.zone === 'seat_' + agentId) {
+          if (agentId === 'ujay') return [entry.spots.standBack, WALK_WEST, WALK_HUB];
+          if (agentId === 'ayuni') return [entry.spots.standBack, WALK_AYUNI_BACK, WALK_AYUNI_SIDE, WALK_HUB];
+          return [entry.spots.standBack, WALK_HUB];
+        }
+        if (entry.zone === 'visit_ujay') return [WALK_WEST, WALK_HUB];
+        if (entry.zone === 'visit_ayuni') return [WALK_AYUNI_SIDE, WALK_HUB];
+        if (entry.zone === 'visit_lani' || entry.zone === 'visit_jae') return [WALK_HUB];
+        if (pos.x < -1.1) return [WALK_WEST, WALK_HUB];
+        if (pos.z > 2.65) return [WALK_AYUNI_SIDE, WALK_HUB];
+        return [WALK_HUB];
+      }
+
+      function getPathFromHubToTarget(targetAgentId, goalType) {
+        const entry = agentMeshes[targetAgentId];
+        if (!entry) return [WALK_HUB];
+        if (goalType === 'visit') {
+          if (targetAgentId === 'ujay') return [WALK_HUB, WALK_WEST, entry.spots.visit];
+          if (targetAgentId === 'ayuni') return [WALK_HUB, WALK_AYUNI_SIDE];
+          return [WALK_HUB, entry.spots.visit];
+        }
+        if (targetAgentId === 'ujay') return [WALK_HUB, WALK_WEST, entry.spots.standBack, entry.spots.seat];
+        if (targetAgentId === 'ayuni') return [WALK_HUB, WALK_AYUNI_SIDE, WALK_AYUNI_BACK, entry.spots.standBack, entry.spots.seat];
+        return [WALK_HUB, entry.spots.standBack, entry.spots.seat];
+      }
+
+      function buildWalkRoute(agentId, targetAgentId, goalType) {
+        const entry = agentMeshes[agentId];
+        if (!entry || !entry.avatar) return [];
+        const curPos = { x: entry.avatar.position.x, z: entry.avatar.position.z };
+        const fullA = getPathToHubFromCurrent(agentId, curPos);
+        const fullB = getPathFromHubToTarget(targetAgentId, goalType);
+
+        let common = null;
+        while (fullA.length > 0 && fullB.length > 0 && fullA[fullA.length - 1] === fullB[0]) {
+          common = fullA.pop();
+          fullB.shift();
+        }
+        const combined = fullA.concat(common ? [common] : [], fullB);
+
+        const cleaned = [];
+        let last = curPos;
+        combined.forEach((pt) => {
+          if (Math.hypot(pt.x - last.x, pt.z - last.z) > 0.08) {
+            cleaned.push({ x: pt.x, z: pt.z });
+            last = pt;
+          }
+        });
+        return cleaned;
+      }
+
+      function areAgentsFaceToFace(idA, idB) {
+        const eA = agentMeshes[idA];
+        const eB = agentMeshes[idB];
+        if (!eA || !eB) return false;
+        const aAtB = eA.visitingId === idB && eA.mode === 'standing';
+        const bAtA = eB.visitingId === idA && eB.mode === 'standing';
+        return aAtB || bAtA;
+      }
+
+      function sendAgentHome(agentId) {
+        const entry = agentMeshes[agentId];
+        if (!entry) return;
+        if (entry.mode === 'seated' && entry.zone === 'seat_' + agentId) return;
+        if (entry.mode === 'walking' && entry.walkGoal === 'seat') return;
+
+        const route = buildWalkRoute(agentId, agentId, 'seat');
+        entry.onArrive = null;
+        entry.pendingVisitId = null;
+        entry.visitingId = null;
+        if (route.length === 0) {
+          entry.avatar.position.x = entry.spots.seat.x;
+          entry.avatar.position.z = entry.spots.seat.z;
+          entry.mode = 'seated';
+          entry.zone = 'seat_' + agentId;
+          entry.waypoints = [];
+          entry.walkGoal = null;
+          return;
+        }
+        entry.mode = 'walking';
+        entry.zone = 'moving';
+        entry.walkGoal = 'seat';
+        entry.waypoints = route;
+      }
+
+      function sendAllAgentsHome(instant) {
+        agents.forEach((ag) => {
+          const entry = agentMeshes[ag.id];
+          if (!entry) return;
+          if (instant) {
+            entry.waypoints = [];
+            entry.walkGoal = null;
+            entry.onArrive = null;
+            entry.pendingVisitId = null;
+            entry.visitingId = null;
+            entry.mode = 'seated';
+            entry.zone = 'seat_' + ag.id;
+            entry.avatar.position.set(entry.spots.seat.x, 0.44, entry.spots.seat.z);
+            entry.avatar.rotation.y = entry.spots.seat.rotY;
+          } else {
+            sendAgentHome(ag.id);
+          }
+        });
+      }
+
+      function sendAgentToVisit(senderId, receiverId, onArrive) {
+        const entry = agentMeshes[senderId];
+        if (!entry) {
+          if (onArrive) onArrive();
+          return;
+        }
+        if (entry.mode === 'standing' && entry.visitingId === receiverId) {
+          if (onArrive) onArrive();
+          return;
+        }
+        const route = buildWalkRoute(senderId, receiverId, 'visit');
+        if (route.length === 0) {
+          entry.mode = 'standing';
+          entry.zone = 'visit_' + receiverId;
+          entry.visitingId = receiverId;
+          entry.walkGoal = null;
+          entry.onArrive = null;
+          if (onArrive) onArrive();
+          return;
+        }
+        entry.mode = 'walking';
+        entry.zone = 'moving';
+        entry.walkGoal = 'visit';
+        entry.pendingVisitId = receiverId;
+        entry.visitingId = null;
+        entry.waypoints = route;
+        entry.onArrive = onArrive || null;
+      }
+
+      function getAgentHeadAnchor(agentId, heightOffset) {
+        const entry = agentMeshes[agentId];
+        if (entry && entry.avatar) {
+          return new THREE.Vector3(
+            entry.avatar.position.x,
+            entry.avatar.position.y + (heightOffset || 1.54),
+            entry.avatar.position.z
+          );
+        }
+        const ag = getAgentById(agentId);
+        return new THREE.Vector3(ag.x, heightOffset ? 0.48 + heightOffset : 2.02, ag.z + 0.55);
+      }
+
+      // Active 3D Communication Arc & Packet
+      let signalGroup = null;
+      let signalCurve = null;
+      let signalPacket = null;
+      let signalProgress = 0;
+      let signalActive = false;
+      let currentSpeakerId = null;
+      let currentTargetId = null;
+
+      // Camera Orbit State (Zero External OrbitControls Dependency!)
+      const camTarget = new THREE.Vector3(0, 0.7, 0.25);
+      let camAzimuth = 0.76;
+      let camPolar = 0.92;
+      let camDistance = 17.6;
+      let goalAzimuth = camAzimuth;
+      let goalPolar = camPolar;
+      let goalDistance = camDistance;
+      let autoMode = false;
+
+      // Interaction tracking
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      let isDragging = false;
+      let pointerDownX = 0;
+      let pointerDownY = 0;
+      let pointerMoved = false;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
+      let pinchStartDist = 0;
+      let pinchStartCamDist = camDistance;
+      let activePointers = new Map();
+
+      function createCanvasTexture(width, height, drawFn) {
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        const ctx = c.getContext('2d');
+        if (ctx) drawFn(ctx, width, height);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function makeBox(w, h, d, mat, x, y, z, cast = true, recv = true) {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        mesh.position.set(x || 0, y || 0, z || 0);
+        mesh.castShadow = cast;
+        mesh.receiveShadow = recv;
+        return mesh;
+      }
+
+      function buildWarkopScene() {
+        const container = document.getElementById('canvas-container');
+        if (!container) return;
+
+        if (typeof THREE === 'undefined') {
+          throw new Error('Library Three.js tidak berhasil dimuat. Periksa koneksi internetmu.');
+        }
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color('#f2ebdd');
+        scene.fog = new THREE.Fog('#f2ebdd', 26, 52);
+
+        const cw = Math.max(container.clientWidth, 1);
+        const ch = Math.max(container.clientHeight, 1);
+
+        camera = new THREE.PerspectiveCamera(36, cw / ch, 0.1, 100);
+        updateCameraPosition(true);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(cw, ch);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.04;
+
+        container.innerHTML = '';
+        container.appendChild(renderer.domElement);
+
+        // Lighting
+        const hemiLight = new THREE.HemisphereLight('#fffaf0', '#b89f7e', 0.85);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight('#fff2da', 1.15);
+        sunLight.position.set(11, 18, 12);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 2;
+        sunLight.shadow.camera.far = 45;
+        const d = 12.5;
+        sunLight.shadow.camera.left = -d;
+        sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d;
+        sunLight.shadow.camera.bottom = -d;
+        sunLight.shadow.bias = -0.0005;
+        scene.add(sunLight);
+
+        const warmFill = new THREE.PointLight('#ffd29d', 0.65, 16);
+        warmFill.position.set(0, 3.6, -2.5);
+        scene.add(warmFill);
+
+        worldGroup = new THREE.Group();
+        scene.add(worldGroup);
+
+        // Shared Materials
+        const matGrass = new THREE.MeshStandardMaterial({ color: '#8ab060', roughness: 0.95 });
+        const matSoil = new THREE.MeshStandardMaterial({ color: '#8a6c4c', roughness: 0.95 });
+        const matFloor = new THREE.MeshStandardMaterial({
+          map: createCanvasTexture(512, 512, (ctx, w, h) => {
+            ctx.fillStyle = '#ddd3c2';
+            ctx.fillRect(0, 0, w, h);
+            ctx.strokeStyle = 'rgba(105, 86, 64, 0.14)';
+            ctx.lineWidth = 3;
+            for (let i = 0; i <= 512; i += 64) {
+              ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+              ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+            }
+          }),
+          roughness: 0.88
+        });
+        const matWallCream = new THREE.MeshStandardMaterial({ color: '#eee5d5', roughness: 0.9 });
+        const matWoodDark = new THREE.MeshStandardMaterial({ color: '#5c3c24', roughness: 0.78 });
+        const matWoodWarm = new THREE.MeshStandardMaterial({ color: '#9c6639', roughness: 0.72 });
+        const matWoodLight = new THREE.MeshStandardMaterial({ color: '#c89664', roughness: 0.7 });
+        const matRoofTile = new THREE.MeshStandardMaterial({ color: '#b85a3a', roughness: 0.76 });
+        const matBrass = new THREE.MeshStandardMaterial({ color: '#c89b3c', metalness: 0.65, roughness: 0.3 });
+        const matCup = new THREE.MeshStandardMaterial({ color: '#fffaf0', roughness: 0.3 });
+        const matPlant = new THREE.MeshStandardMaterial({ color: '#3f7d3a', roughness: 0.8 });
+
+        // Base Island Diorama Lawn & Raised Cement Warkop Slab
+        worldGroup.add(makeBox(18.5, 0.5, 16.5, matSoil, 0, -0.55, 0, false, true));
+        worldGroup.add(makeBox(18.5, 0.22, 16.5, matGrass, 0, -0.22, 0, false, true));
+        worldGroup.add(makeBox(12.2, 0.26, 11.4, matFloor, 0, -0.02, 0, false, true));
+        worldGroup.add(makeBox(12.5, 0.22, 0.22, matWoodDark, 0, 0.0, 5.75));
+        worldGroup.add(makeBox(0.22, 0.22, 11.7, matWoodDark, 6.15, 0.0, 0));
+        worldGroup.add(makeBox(0.22, 0.22, 11.7, matWoodDark, -6.15, 0.0, 0));
+
+        // Front entrance steps
+        worldGroup.add(makeBox(2.4, 0.14, 0.7, matFloor, 0, -0.04, 6.08));
+        worldGroup.add(makeBox(2.4, 0.1, 0.5, matFloor, 0, -0.1, 6.55));
+
+        // Cutaway Back Walls
+        worldGroup.add(makeBox(12.2, 3.8, 0.24, matWallCream, 0, 1.9, -5.58));
+        worldGroup.add(makeBox(0.24, 3.8, 5.8, matWallCream, -5.98, 1.9, -2.8));
+
+        // Low corner posts only (tanpa kipas & balok tinggi agar logo/menu terbuka penuh)
+        const lowPostPositions = [
+          [5.85, -5.45], [-5.85, 0.0], [-5.85, 5.5], [5.85, 0.0], [5.85, 5.5]
+        ];
+        lowPostPositions.forEach(([px, pz]) => {
+          worldGroup.add(makeBox(0.22, 1.05, 0.22, matWoodDark, px, 0.525, pz));
+        });
+
+        // Low wooden perimeter railings
+        worldGroup.add(makeBox(0.12, 0.12, 11.0, matWoodWarm, -5.85, 0.92, 0));
+        worldGroup.add(makeBox(0.12, 0.12, 11.0, matWoodWarm, 5.85, 0.92, 0));
+        worldGroup.add(makeBox(4.3, 0.12, 0.12, matWoodWarm, -3.7, 0.92, 5.5));
+        worldGroup.add(makeBox(4.3, 0.12, 0.12, matWoodWarm, 3.7, 0.92, 5.5));
+        for (let z = -4.5; z <= 4.5; z += 1.1) {
+          worldGroup.add(makeBox(0.08, 0.85, 0.08, matWoodLight, -5.85, 0.45, z));
+          worldGroup.add(makeBox(0.08, 0.85, 0.08, matWoodLight, 5.85, 0.45, z));
+        }
+        [-4.9, -4.0, -3.1, -2.2, 2.2, 3.1, 4.0, 4.9].forEach((x) => {
+          worldGroup.add(makeBox(0.08, 0.85, 0.08, matWoodLight, x, 0.45, 5.5));
+        });
+
+        /* -------------------- Reusable Real Makaroni Anjay Assets -------------------- */
+        const stickerTex = createCanvasTexture(256, 320, (ctx, cw, ch) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.strokeStyle = '#dc263d';
+          ctx.lineWidth = 8;
+          ctx.strokeRect(8, 8, cw - 16, ch - 16);
+          ctx.strokeRect(94, 24, 68, 68);
+          ctx.fillStyle = '#dc263d';
+          ctx.font = 'italic 700 52px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('A', 128, 60);
+          ctx.font = '800 32px sans-serif';
+          ctx.fillText('MAKARONI', 128, 122);
+          ctx.font = 'italic 700 34px Georgia, serif';
+          ctx.fillText('Anjay', 128, 158);
+          ctx.lineWidth = 4;
+          ctx.strokeRect(24, 182, cw - 48, 32);
+          ctx.font = '800 14px sans-serif';
+          ctx.fillText('Pedasnya Mantap Anjay', 128, 198);
+          ctx.textAlign = 'left';
+          ctx.font = '800 15px sans-serif';
+          ctx.fillText('@manjay_id', 30, 232);
+          ctx.strokeRect(24, 242, cw - 48, 56);
+          ctx.font = '700 9.5px sans-serif';
+          ctx.fillText('☐ BALADO  ☐ JAGUNG  ☐ P.B AJA', 32, 260);
+          ctx.fillText('☐ BBQ     ☐ AYAM    ☐ P.BENER', 32, 275);
+          ctx.fillText('☐ KEJU    ☐ ASIN    ☑ P.ANJAY', 32, 290);
+        });
+
+        const macTex = createCanvasTexture(256, 256, (ctx, cw, ch) => {
+          ctx.fillStyle = '#c86419';
+          ctx.fillRect(0, 0, cw, ch);
+          const tones = ['#e08222', '#b94d12', '#d97706', '#f59e0b', '#9a3412'];
+          for (let i = 0; i < 160; i++) {
+            ctx.fillStyle = tones[i % tones.length];
+            const px = Math.random() * cw;
+            const py = Math.random() * ch;
+            ctx.beginPath();
+            ctx.ellipse(px, py, 14, 7, Math.random() * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,240,200,0.22)';
+            ctx.fillRect(px, py, 3, 3);
+          }
+        });
+
+        const matMac = new THREE.MeshStandardMaterial({ map: macTex, roughness: 0.76 });
+        const matSticker = new THREE.MeshStandardMaterial({ map: stickerTex, roughness: 0.35 });
+        const matClearLid = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.38, roughness: 0.15 });
+
+        function makePlasticPouch(s) {
+          const g = new THREE.Group();
+          g.add(makeBox(0.32, 0.38, 0.16, matMac, 0, 0.19, 0));
+          g.add(makeBox(0.34, 0.43, 0.18, matClearLid, 0, 0.21, 0, false, false));
+          g.add(makeBox(0.24, 0.28, 0.015, matSticker, 0, 0.19, 0.092, false, false));
+          g.scale.setScalar(s || 1);
+          return g;
+        }
+
+        function makeThinwallBox(is500) {
+          const g = new THREE.Group();
+          const w = is500 ? 0.52 : 0.42;
+          const h = is500 ? 0.24 : 0.19;
+          const d = is500 ? 0.42 : 0.34;
+          g.add(makeBox(w - 0.03, h - 0.02, d - 0.03, matMac, 0, h / 2, 0));
+          g.add(makeBox(w, h, d, matClearLid, 0, h / 2, 0, false, false));
+          const lidSticker = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.012, d * 0.76), matSticker);
+          lidSticker.position.set(0, h + 0.006, 0);
+          g.add(lidSticker);
+          return g;
+        }
+
+        /* -------------------- Warkop Bar Counter -------------------- */
+        const barGroup = new THREE.Group();
+        barGroup.position.set(1.5, 0, -3.55);
+        worldGroup.add(barGroup);
+
+        const barBase = makeBox(4.8, 1.05, 1.15, matWoodWarm, 0, 0.525, 0);
+        const barTop = makeBox(5.1, 0.12, 1.38, matWoodLight, 0, 1.08, 0);
+        barGroup.add(barBase, barTop);
+        barHitMeshes.push(barBase, barTop);
+
+        for (let sx = -2.2; sx <= 2.2; sx += 0.44) {
+          barGroup.add(makeBox(0.08, 0.88, 0.04, matWoodDark, sx, 0.52, 0.59));
+        }
+
+        const signTex = createCanvasTexture(640, 176, (ctx, cw, ch) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.strokeStyle = '#dc263d';
+          ctx.lineWidth = 10;
+          ctx.strokeRect(8, 8, cw - 16, ch - 16);
+
+          ctx.strokeStyle = '#dc263d';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(30, 32, 110, 110);
+          ctx.fillStyle = '#dc263d';
+          ctx.font = 'italic 700 84px Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('A', 85, 92);
+
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#dc263d';
+          ctx.font = '800 54px sans-serif';
+          ctx.fillText('MAKARONI', 162, 62);
+          ctx.font = 'italic 700 44px Georgia, serif';
+          ctx.fillText('Anjay', 166, 108);
+
+          ctx.fillStyle = '#dc263d';
+          ctx.fillRect(344, 88, 260, 46);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 20px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Pedasnya Mantap Anjay', 474, 112);
+
+          ctx.fillStyle = '#b41b2f';
+          ctx.font = '800 18px sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText('@manjay_id · WARKOP HQ', cw - 28, 34);
+        });
+        const signBoard = makeBox(4.3, 1.15, 0.14, new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45 }), 0, 3.05, -1.65);
+        barGroup.add(signBoard);
+        barHitMeshes.push(signBoard);
+
+        const menuTex = createCanvasTexture(560, 360, (ctx, cw, ch) => {
+          ctx.fillStyle = '#243028';
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.strokeStyle = '#dc263d';
+          ctx.lineWidth = 14;
+          ctx.strokeRect(0, 0, cw, ch);
+          ctx.fillStyle = '#fde68a';
+          ctx.font = '800 29px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('MAKARONI ANJAY · @manjay_id', cw / 2, 54);
+          ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(42, 76); ctx.lineTo(cw - 42, 76); ctx.stroke();
+
+          ctx.font = '700 25px sans-serif';
+          const items = [
+            ['Kemasan Plastik', 'Rp8.000'],
+            ['Thinwall 350 ml', 'Rp15.000'],
+            ['Thinwall 500 ml', 'Rp25.000']
+          ];
+          items.forEach(([name, price], i) => {
+            const yy = 122 + i * 42;
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(name, 46, yy);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillText(price, cw - 46, yy);
+          });
+
+          ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+          ctx.beginPath(); ctx.moveTo(42, 240); ctx.lineTo(cw - 42, 240); ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fca5a5';
+          ctx.font = '700 18px sans-serif';
+          ctx.fillText('Balado · Barbeque · Keju Asin', cw / 2, 272);
+          ctx.fillText('Jagung Bakar · Ayam Bakar · Asin', cw / 2, 298);
+          ctx.fillStyle = '#fde68a';
+          ctx.font = '800 18px sans-serif';
+          ctx.fillText('Pedas: P.B Aja · P.Bener · P.Anjay', cw / 2, 330);
+        });
+        const menuBoard = makeBox(3.05, 1.9, 0.08, new THREE.MeshStandardMaterial({ map: menuTex, roughness: 0.72 }), -3.2, 2.55, -5.42);
+        worldGroup.add(menuBoard);
+        barHitMeshes.push(menuBoard);
+
+        const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.44, 14), matBrass);
+        kettle.position.set(-1.35, 1.36, 0.1);
+        kettle.castShadow = true;
+        barGroup.add(kettle);
+        barGroup.add(makeBox(0.08, 0.25, 0.2, matWoodDark, -1.55, 1.4, 0.1));
+        [[-0.75, 0.22], [-0.45, 0.02]].forEach(([cx, cz]) => {
+          const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.075, 0.14, 12), matCup);
+          cup.position.set(cx, 1.21, cz);
+          barGroup.add(cup);
+        });
+
+        const steamMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.52 });
+        for (let s = 0; s < 5; s++) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(0.08 + s * 0.015, 8, 8), steamMat.clone());
+          puff.position.set(-1.35 + (Math.random() - 0.5) * 0.1, 1.65 + s * 0.22, 0.1);
+          puff.userData = { baseX: puff.position.x, offset: s * 0.8 };
+          barGroup.add(puff);
+          steamParticles.push(puff);
+        }
+
+        const p1 = makePlasticPouch(1.0); p1.position.set(0.05, 1.14, 0.05); p1.rotation.y = -0.15; barGroup.add(p1);
+        const p2 = makePlasticPouch(1.0); p2.position.set(0.48, 1.14, -0.02); p2.rotation.y = 0.08; barGroup.add(p2);
+        const tw1 = makeThinwallBox(false); tw1.position.set(1.08, 1.14, 0.12); tw1.rotation.y = -0.12; barGroup.add(tw1);
+        const tw2 = makeThinwallBox(true); tw2.position.set(1.75, 1.14, 0.08); tw2.rotation.y = 0.1; barGroup.add(tw2);
+        barHitMeshes.push(p1, p2, tw1, tw2);
+
+        barGroup.add(makeBox(4.2, 0.12, 0.48, matWoodWarm, 0, 1.95, -1.55));
+        for (let i = 0; i < 6; i++) {
+          const item = i % 2 === 0 ? makePlasticPouch(0.95) : makeThinwallBox(i === 5);
+          item.position.set(-1.5 + i * 0.6, 2.01, -1.52);
+          barGroup.add(item);
+        }
+
+        /* -------------------- Hangout Table -------------------- */
+        const hangout = new THREE.Group();
+        hangout.position.set(-4.2, 0, 2.8);
+        hangout.rotation.y = 0.2;
+        hangout.add(makeBox(1.5, 0.1, 0.95, matWoodWarm, 0, 0.72, 0));
+        [[-0.6, -0.35], [0.6, -0.35], [-0.6, 0.35], [0.6, 0.35]].forEach(([lx, lz]) => {
+          hangout.add(makeBox(0.08, 0.72, 0.08, matWoodDark, lx, 0.36, lz));
+        });
+        hangout.add(makeBox(0.45, 0.08, 0.45, matWoodLight, -0.38, 0.42, 0.74));
+        hangout.add(makeBox(0.36, 0.4, 0.36, matWoodDark, -0.38, 0.2, 0.74));
+        hangout.add(makeBox(0.45, 0.08, 0.45, matWoodLight, 0.38, 0.42, -0.74));
+        hangout.add(makeBox(0.36, 0.4, 0.36, matWoodDark, 0.38, 0.2, -0.74));
+        const hTw = makeThinwallBox(false);
+        hTw.position.set(-0.28, 0.77, 0.05);
+        hTw.rotation.y = -0.25;
+        hangout.add(hTw);
+        const hPouch = makePlasticPouch(0.85);
+        hPouch.position.set(0.18, 0.77, -0.18);
+        hPouch.rotation.y = 0.2;
+        hangout.add(hPouch);
+        const hCup = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.12, 10), matCup);
+        hCup.position.set(0.46, 0.83, 0.16);
+        hangout.add(hCup);
+        worldGroup.add(hangout);
+
+        /* -------------------- Potted Plants & Palm Trees -------------------- */
+        function makePottedPlant(px, pz) {
+          const g = new THREE.Group();
+          g.position.set(px, 0, pz);
+          const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.18, 0.42, 10), matRoofTile);
+          pot.position.y = 0.21;
+          pot.castShadow = true;
+          g.add(pot);
+          for (let i = 0; i < 6; i++) {
+            const ang = (i / 6) * Math.PI * 2;
+            const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.58, 6), matPlant);
+            leaf.position.set(Math.cos(ang) * 0.14, 0.62, Math.sin(ang) * 0.14);
+            leaf.rotation.z = -Math.cos(ang) * 0.42;
+            leaf.rotation.x = Math.sin(ang) * 0.42;
+            g.add(leaf);
+          }
+          worldGroup.add(g);
+        }
+        makePottedPlant(-5.25, -4.85);
+        makePottedPlant(5.25, -4.85);
+        makePottedPlant(5.25, 4.85);
+        makePottedPlant(-5.25, 4.85);
+
+        function makePalmTree(px, pz, scale) {
+          const palm = new THREE.Group();
+          palm.position.set(px, -0.1, pz);
+          palm.scale.setScalar(scale || 1);
+          const trunkMat = new THREE.MeshStandardMaterial({ color: '#7a5436', roughness: 0.92 });
+          let ty = 0;
+          for (let seg = 0; seg < 6; seg++) {
+            const rTop = 0.18 - seg * 0.015;
+            const rBot = 0.22 - seg * 0.015;
+            const cyl = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, 0.72, 8), trunkMat);
+            cyl.position.set(seg * 0.06, ty + 0.36, 0);
+            cyl.rotation.z = -0.07;
+            cyl.castShadow = true;
+            palm.add(cyl);
+            ty += 0.68;
+          }
+          const crown = new THREE.Group();
+          crown.position.set(0.36, ty + 0.05, 0);
+          for (let f = 0; f < 7; f++) {
+            const ang = (f / 7) * Math.PI * 2;
+            const frond = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.05, 0.38), matPlant);
+            frond.position.set(Math.cos(ang) * 0.85, -0.12, Math.sin(ang) * 0.85);
+            frond.rotation.y = -ang;
+            frond.rotation.z = -0.28;
+            frond.castShadow = true;
+            crown.add(frond);
+          }
+          palm.add(crown);
+          palmFrondGroups.push(crown);
+          worldGroup.add(palm);
+        }
+        makePalmTree(-7.6, -5.8, 1.15);
+        makePalmTree(7.4, -5.6, 1.25);
+        makePalmTree(7.6, 4.4, 0.92);
+
+        /* -------------------- Build 4 AI Agent Workstations -------------------- */
+        const screenTex = createCanvasTexture(128, 84, (ctx, w, h) => {
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(10, 12, 42, 8);
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(10, 28, 84, 6);
+          ctx.fillRect(10, 40, 68, 6);
+          ctx.fillStyle = '#f59e0b';
+          ctx.fillRect(10, 56, 98, 14);
+        });
+        const matScreen = new THREE.MeshStandardMaterial({ map: screenTex, emissive: '#1e3a5f', emissiveIntensity: 0.35, roughness: 0.2 });
+        const matDarkMetal = new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.45, metalness: 0.4 });
+
+        agents.forEach((agent) => {
+          const grp = new THREE.Group();
+          grp.position.set(agent.x, 0, agent.z);
+          grp.rotation.y = agent.rotY || 0;
+          grp.userData.agentId = agent.id;
+
+          const ringMat = new THREE.MeshBasicMaterial({
+            color: agent.accent,
+            transparent: true,
+            opacity: 0.2,
+            side: THREE.DoubleSide
+          });
+          const ring = new THREE.Mesh(new THREE.RingGeometry(1.22, 1.38, 32), ringMat);
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.set(0, 0.125, 0.18);
+          grp.add(ring);
+
+          const desktop = makeBox(2.0, 0.1, 0.85, matWoodLight, 0, 0.72, 0);
+          grp.add(desktop);
+          [[-0.86, -0.32], [0.86, -0.32], [-0.86, 0.32], [0.86, 0.32]].forEach(([lx, lz]) => {
+            grp.add(makeBox(0.08, 0.72, 0.08, matWoodDark, lx, 0.36, lz));
+          });
+
+          grp.add(makeBox(0.56, 0.08, 0.46, matWoodWarm, -0.05, 0.42, 0.86));
+          [[-0.26, 0.69], [0.16, 0.69], [-0.26, 1.03], [0.16, 1.03]].forEach(([lx, lz]) => {
+            grp.add(makeBox(0.06, 0.42, 0.06, matWoodDark, lx, 0.21, lz));
+          });
+
+          const laptopBase = makeBox(0.58, 0.04, 0.4, matDarkMetal, -0.05, 0.79, 0.08);
+          const laptopLid = makeBox(0.58, 0.38, 0.04, matDarkMetal, -0.05, 0.96, -0.14);
+          laptopLid.rotation.x = -0.22;
+          const laptopScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.31), matScreen);
+          laptopScreen.position.set(0, 0, 0.024);
+          laptopLid.add(laptopScreen);
+          grp.add(laptopBase, laptopLid);
+
+          const dCup = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.062, 0.12, 10), matCup);
+          dCup.position.set(0.68, 0.83, 0.16);
+          grp.add(dCup);
+
+          if (agent.id === 'lani') {
+            const twSample = makeThinwallBox(false);
+            twSample.position.set(-0.66, 0.77, -0.05);
+            twSample.rotation.y = 0.22;
+            grp.add(twSample);
+            const pSample = makePlasticPouch(0.75);
+            pSample.position.set(0.58, 0.77, -0.16);
+            pSample.rotation.y = -0.2;
+            grp.add(pSample);
+          } else if (agent.id === 'jae') {
+            const tw500 = makeThinwallBox(true);
+            tw500.position.set(-0.68, 0.77, -0.04);
+            tw500.rotation.y = -0.16;
+            grp.add(tw500);
+            const stickerPad = makeBox(0.28, 0.03, 0.34, matSticker, 0.56, 0.785, -0.12);
+            stickerPad.rotation.y = 0.18;
+            grp.add(stickerPad);
+          } else if (agent.id === 'ayuni') {
+            const pouchProp = makePlasticPouch(0.8);
+            pouchProp.position.set(-0.64, 0.77, -0.08);
+            pouchProp.rotation.y = 0.28;
+            grp.add(pouchProp);
+            grp.add(makeBox(0.05, 0.52, 0.05, matDarkMetal, 0.65, 1.03, -0.2));
+            const rLight = new THREE.Mesh(
+              new THREE.TorusGeometry(0.14, 0.024, 8, 18),
+              new THREE.MeshBasicMaterial({ color: '#fff7ed' })
+            );
+            rLight.position.set(0.65, 1.38, -0.18);
+            grp.add(rLight);
+          } else if (agent.id === 'ujay') {
+            grp.add(makeBox(0.36, 0.04, 0.28, new THREE.MeshStandardMaterial({ color: '#dc263d', roughness: 0.65 }), -0.66, 0.79, 0.02));
+            grp.add(makeBox(0.06, 0.38, 0.06, matBrass, 0.62, 0.96, -0.22));
+            grp.add(makeBox(0.22, 0.1, 0.18, new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.4 }), 0.62, 1.17, -0.14));
+          }
+
+          // Articulated Low-Poly Avatar
+          const spots = computeAgentSpots(agent);
+          const avatar = new THREE.Group();
+          avatar.position.set(spots.seat.x, 0.44, spots.seat.z);
+          avatar.rotation.y = spots.seat.rotY;
+          avatar.userData.agentId = agent.id;
+
+          const footRingMat = new THREE.MeshBasicMaterial({
+            color: agent.accent,
+            transparent: true,
+            opacity: 0.0,
+            side: THREE.DoubleSide
+          });
+          const footRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.46, 24), footRingMat);
+          footRing.rotation.x = -Math.PI / 2;
+          footRing.position.y = 0.13 - avatar.position.y;
+          avatar.add(footRing);
+
+          const torso = makeBox(0.42, 0.48, 0.26, new THREE.MeshStandardMaterial({ color: agent.shirt, roughness: 0.75 }), 0, 0.34, 0);
+          avatar.add(torso);
+
+          const head = new THREE.Group();
+          head.position.set(0, 0.74, 0);
+          const skinMat = new THREE.MeshStandardMaterial({ color: agent.skin, roughness: 0.7 });
+          const skull = makeBox(0.32, 0.32, 0.3, skinMat, 0, 0, 0);
+          head.add(skull);
+
+          const hairMat = new THREE.MeshStandardMaterial({ color: agent.hair, roughness: 0.85 });
+          if (agent.style === 'hijab') {
+            const hMat = new THREE.MeshStandardMaterial({ color: agent.hijabColor, roughness: 0.78 });
+            head.add(makeBox(0.36, 0.35, 0.34, hMat, 0, 0.02, 0.03));
+            avatar.add(makeBox(0.44, 0.18, 0.3, hMat, 0, 0.56, 0.02));
+          } else if (agent.style === 'cap') {
+            head.add(makeBox(0.34, 0.12, 0.34, hairMat, 0, 0.15, 0));
+            head.add(makeBox(0.34, 0.05, 0.18, new THREE.MeshStandardMaterial({ color: '#dc263d', roughness: 0.6 }), 0, 0.12, -0.2));
+          } else if (agent.style === 'bun') {
+            head.add(makeBox(0.35, 0.22, 0.34, hairMat, 0, 0.09, 0.02));
+            head.add(makeBox(0.16, 0.16, 0.16, hairMat, 0, 0.2, 0.19));
+          } else {
+            head.add(makeBox(0.34, 0.16, 0.32, hairMat, 0, 0.13, 0.02));
+          }
+          avatar.add(head);
+
+          const armMat = new THREE.MeshStandardMaterial({ color: agent.shirt, roughness: 0.75 });
+          const leftShoulder = new THREE.Group();
+          leftShoulder.position.set(-0.26, 0.46, 0);
+          const leftArm = makeBox(0.12, 0.12, 0.38, armMat, 0, 0, -0.17);
+          leftShoulder.add(leftArm);
+
+          const rightShoulder = new THREE.Group();
+          rightShoulder.position.set(0.26, 0.46, 0);
+          const rightArm = makeBox(0.12, 0.12, 0.38, armMat, 0, 0, -0.17);
+          rightShoulder.add(rightArm);
+          avatar.add(leftShoulder, rightShoulder);
+
+          const pantsMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85 });
+          const shoeMat = new THREE.MeshStandardMaterial({ color: '#1e1b18', roughness: 0.72 });
+
+          function makeLeg(offsetX) {
+            const hip = new THREE.Group();
+            hip.position.set(offsetX, 0.12, 0);
+            hip.add(makeBox(0.14, 0.25, 0.15, pantsMat, 0, -0.125, 0));
+            const shin = new THREE.Group();
+            shin.position.set(0, -0.25, 0);
+            shin.add(makeBox(0.13, 0.23, 0.14, pantsMat, 0, -0.115, 0));
+            shin.add(makeBox(0.14, 0.08, 0.20, shoeMat, 0, -0.20, -0.04));
+            hip.add(shin);
+            return { hip, shin };
+          }
+          const lLeg = makeLeg(-0.11);
+          const rLeg = makeLeg(0.11);
+          lLeg.hip.rotation.x = 1.46;
+          rLeg.hip.rotation.x = 1.46;
+          lLeg.shin.rotation.x = -1.46;
+          rLeg.shin.rotation.x = -1.46;
+          avatar.add(lLeg.hip, rLeg.hip);
+
+          worldGroup.add(grp);
+          worldGroup.add(avatar);
+
+          agentMeshes[agent.id] = {
+            group: grp,
+            avatar,
+            head,
+            leftShoulder,
+            rightShoulder,
+            leftArm,
+            rightArm,
+            leftLeg: lLeg.hip,
+            rightLeg: rLeg.hip,
+            leftShin: lLeg.shin,
+            rightShin: rLeg.shin,
+            ring,
+            footRing,
+            spots,
+            mode: 'seated',
+            zone: 'seat_' + agent.id,
+            walkGoal: null,
+            waypoints: [],
+            visitingId: null,
+            pendingVisitId: null,
+            onArrive: null,
+            walkPhase: 0,
+            hitMeshes: [desktop, torso, skull, ring]
+          };
+        });
+
+        /* -------------------- Signal Arc Group -------------------- */
+        signalGroup = new THREE.Group();
+        scene.add(signalGroup);
+
+        buildOverlayTags();
+        bindCanvasEvents(container);
+      }
+
+      function buildOverlayTags() {
+        const layer = document.getElementById('overlay-layer');
+        if (!layer) return;
+
+        layer.querySelectorAll('.agent-tag, .bar-sign-tag').forEach((el) => el.remove());
+        agentTagEls = {};
+
+        agents.forEach((agent) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'agent-tag';
+          btn.setAttribute('data-agent-id', agent.id);
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openAgentModal(agent.id);
+          });
+          layer.appendChild(btn);
+          agentTagEls[agent.id] = btn;
+        });
+
+        barTagEl = document.createElement('button');
+        barTagEl.type = 'button';
+        barTagEl.className = 'bar-sign-tag';
+        barTagEl.textContent = '🌶️ Lihat PO & Menu';
+        barTagEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openCatalogModal();
+        });
+        layer.appendChild(barTagEl);
+
+        refreshAgentTagContents();
+      }
+
+      function refreshAgentTagContents() {
+        agents.forEach((agent) => {
+          const btn = agentTagEls[agent.id];
+          if (!btn) return;
+          const pct = computeProgress(agent);
+          btn.classList.toggle('speaking', currentSpeakerId === agent.id);
+          btn.innerHTML = `
+            <div class="agent-tag-top">
+              <span class="agent-tag-name-wrap">
+                <span class="agent-status-dot" style="background:${agent.accent};"></span>
+                <span>${escapeHtml(agent.name)}</span>
+              </span>
+              <span class="agent-tag-pct">${pct}%</span>
+            </div>
+            <div class="agent-tag-role">${escapeHtml(agent.role)}</div>
+            <div class="agent-tag-bar">
+              <div class="agent-tag-fill" style="width:${pct}%; background:${agent.accent};"></div>
+            </div>
+          `;
+        });
+      }
+
+      function updateCameraPosition(instant) {
+        if (!camera) return;
+        if (instant) {
+          camAzimuth = goalAzimuth;
+          camPolar = goalPolar;
+          camDistance = goalDistance;
+        }
+        const sinPhi = Math.sin(camPolar);
+        const cx = camTarget.x + camDistance * sinPhi * Math.sin(camAzimuth);
+        const cy = camTarget.y + camDistance * Math.cos(camPolar);
+        const cz = camTarget.z + camDistance * sinPhi * Math.cos(camAzimuth);
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(camTarget);
+      }
+
+      function clearSignalArc() {
+        signalActive = false;
+        signalCurve = null;
+        signalPacket = null;
+        signalProgress = 0;
+        if (!signalGroup) return;
+        while (signalGroup.children.length > 0) {
+          const child = signalGroup.children[0];
+          signalGroup.remove(child);
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) {
+            if (Array.isArray(child.material)) {
+              child.material.forEach((m) => m.dispose());
+            } else {
+              child.material.dispose();
+            }
+          }
+        }
+      }
+
+      function triggerSignalArc(fromId, toId) {
+        clearSignalArc();
+        if (!signalGroup) return;
+        const sender = getAgentById(fromId);
+        const receiver = getAgentById(toId);
+        if (!sender || !receiver || sender.id === receiver.id) return;
+
+        const start = getAgentHeadAnchor(sender.id, 1.46);
+        const end = getAgentHeadAnchor(receiver.id, 1.46);
+        const dist = start.distanceTo(end);
+        const mid = start.clone().lerp(end, 0.5);
+        mid.y = Math.max(start.y, end.y) + 0.65 + dist * 0.14;
+        signalCurve = new THREE.QuadraticBezierCurve3(start, mid, end);
+        const lineGeo = new THREE.BufferGeometry().setFromPoints(signalCurve.getPoints(36));
+        const lineMat = new THREE.LineBasicMaterial({
+          color: sender.accent,
+          transparent: true,
+          opacity: 0.78
+        });
+        signalGroup.add(new THREE.Line(lineGeo, lineMat));
+
+        const orbGeo = new THREE.SphereGeometry(0.16, 14, 14);
+        const orbMat = new THREE.MeshBasicMaterial({ color: sender.accent });
+        signalPacket = new THREE.Mesh(orbGeo, orbMat);
+        signalPacket.position.copy(start);
+        signalGroup.add(signalPacket);
+
+        signalProgress = 0;
+        signalActive = true;
+      }
+
+      function handleTapRaycast(clientX, clientY) {
+        if (!renderer || !camera) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+
+        const barSet = new Set(barHitMeshes);
+        const targets = [];
+        agents.forEach((ag) => {
+          const entry = agentMeshes[ag.id];
+          if (entry && entry.group) targets.push(entry.group);
+          if (entry && entry.avatar) targets.push(entry.avatar);
+        });
+        barHitMeshes.forEach((obj) => targets.push(obj));
+
+        const hits = raycaster.intersectObjects(targets, true);
+        if (!hits.length) return;
+
+        let obj = hits[0].object;
+        while (obj) {
+          if (obj.userData && obj.userData.agentId) {
+            openAgentModal(obj.userData.agentId);
+            return;
+          }
+          if (barSet.has(obj)) {
+            openCatalogModal();
+            return;
+          }
+          obj = obj.parent;
+        }
+      }
+
+      function bindCanvasEvents(container) {
+        container.addEventListener('pointerdown', (e) => {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (activePointers.size === 1) {
+            isDragging = true;
+            pointerMoved = false;
+            pointerDownX = e.clientX;
+            pointerDownY = e.clientY;
+            lastPointerX = e.clientX;
+            lastPointerY = e.clientY;
+          } else if (activePointers.size === 2) {
+            isDragging = false;
+            const pts = Array.from(activePointers.values());
+            pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            pinchStartCamDist = goalDistance;
+          }
+        });
+
+        container.addEventListener('pointermove', (e) => {
+          if (!activePointers.has(e.pointerId)) return;
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+          if (activePointers.size === 2) {
+            const pts = Array.from(activePointers.values());
+            const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+            if (pinchStartDist > 0) {
+              const ratio = pinchStartDist / Math.max(dist, 1);
+              goalDistance = Math.max(8.5, Math.min(26, pinchStartCamDist * ratio));
+            }
+            pointerMoved = true;
+            return;
+          }
+
+          if (!isDragging) return;
+          const dx = e.clientX - lastPointerX;
+          const dy = e.clientY - lastPointerY;
+          if (Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY) > 7) {
+            pointerMoved = true;
+          }
+          goalAzimuth -= dx * 0.0075;
+          goalPolar = Math.max(0.42, Math.min(1.24, goalPolar - dy * 0.0065));
+          lastPointerX = e.clientX;
+          lastPointerY = e.clientY;
+        });
+
+        function onPointerEnd(e) {
+          if (activePointers.size === 1 && !pointerMoved && e.type === 'pointerup') {
+            handleTapRaycast(e.clientX, e.clientY);
+          }
+          activePointers.delete(e.pointerId);
+          if (activePointers.size === 0) isDragging = false;
+        }
+        container.addEventListener('pointerup', onPointerEnd);
+        container.addEventListener('pointercancel', onPointerEnd);
+        container.addEventListener('pointerleave', (e) => {
+          activePointers.delete(e.pointerId);
+          if (activePointers.size === 0) isDragging = false;
+        });
+
+        container.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          goalDistance = Math.max(8.5, Math.min(26, goalDistance + e.deltaY * 0.012));
+        }, { passive: false });
+
+        window.addEventListener('resize', resizeScene);
+        if (typeof ResizeObserver !== 'undefined') {
+          const ro = new ResizeObserver(resizeScene);
+          ro.observe(container);
+        }
+      }
+
+      function resizeScene() {
+        const container = document.getElementById('canvas-container');
+        if (!container || !renderer || !camera) return;
+        const w = Math.max(container.clientWidth, 1);
+        const h = Math.max(container.clientHeight, 1);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+
+      function projectToScreen(vec3) {
+        const v = vec3.clone().project(camera);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        return {
+          x: (v.x * 0.5 + 0.5) * w,
+          y: (-v.y * 0.5 + 0.5) * h,
+          visible: v.z >= -1 && v.z <= 1
+        };
+      }
+
+      function updateOverlays() {
+        if (!camera) return;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        agents.forEach((agent) => {
+          const btn = agentTagEls[agent.id];
+          if (!btn) return;
+          const pos = projectToScreen(getAgentHeadAnchor(agent.id, 1.54));
+          if (!pos.visible) {
+            btn.style.opacity = '0';
+            return;
+          }
+          const cx = Math.max(60, Math.min(w - 60, pos.x));
+          const cy = Math.max(86, Math.min(h - 72, pos.y));
+          btn.style.opacity = '1';
+          btn.style.left = cx + 'px';
+          btn.style.top = cy + 'px';
+        });
+
+        if (barTagEl) {
+          const bPos = projectToScreen(new THREE.Vector3(1.5, 4.15, -5.1));
+          if (!bPos.visible) {
+            barTagEl.style.opacity = '0';
+          } else {
+            barTagEl.style.opacity = '1';
+            barTagEl.style.left = Math.max(70, Math.min(w - 70, bPos.x)) + 'px';
+            barTagEl.style.top = Math.max(82, Math.min(h - 70, bPos.y)) + 'px';
+          }
+        }
+
+        const bubbleEl = document.getElementById('speech-bubble');
+        if (bubbleEl && currentSpeakerId && bubbleEl.classList.contains('visible')) {
+          const sp = getAgentById(currentSpeakerId);
+          const sPos = projectToScreen(getAgentHeadAnchor(sp.id, 2.27));
+          const tagPos = projectToScreen(getAgentHeadAnchor(sp.id, 1.54));
+          const tagEl = agentTagEls[sp.id];
+          const navEl = document.querySelector('.top-nav');
+          const chatEl = document.getElementById('chat-panel');
+          const hintEl = document.querySelector('.hint-pill');
+          const chatOpen = Boolean(chatEl && chatEl.classList.contains('open'));
+
+          let safeLeft = 10;
+          let safeRight = w - 10;
+          let safeTop = (navEl ? navEl.offsetTop + navEl.offsetHeight : 64) + 10;
+          let safeBottom = h - 16;
+
+          if (chatOpen && chatEl) {
+            if (w > 720) {
+              safeLeft = Math.max(safeLeft, chatEl.offsetLeft + chatEl.offsetWidth + 12);
+            } else {
+              safeBottom = Math.min(safeBottom, h - chatEl.offsetHeight - 16);
+            }
+          } else if (hintEl) {
+            safeBottom = Math.min(safeBottom, hintEl.offsetTop - 10);
+          }
+
+          const availW = Math.max(168, safeRight - safeLeft);
+          const maxW = Math.min(300, availW);
+          bubbleEl.style.maxWidth = maxW + 'px';
+
+          const availH = Math.max(92, safeBottom - safeTop);
+          const headEl = bubbleEl.querySelector('.speech-head');
+          const textEl = document.getElementById('speech-text');
+          if (textEl) {
+            const headH = headEl ? headEl.offsetHeight : 18;
+            const maxTextH = Math.max(44, Math.min(165, availH - headH - 26));
+            textEl.style.maxHeight = maxTextH + 'px';
+          }
+
+          const bw = bubbleEl.offsetWidth || Math.min(240, maxW);
+          const bh = bubbleEl.offsetHeight || 72;
+          const halfW = bw / 2;
+          const targetX = sPos.visible ? sPos.x : (safeLeft + safeRight) / 2;
+          const bubbleLeft = bw >= (safeRight - safeLeft)
+            ? (safeLeft + safeRight) / 2
+            : Math.max(safeLeft + halfW, Math.min(safeRight - halfW, targetX));
+
+          const effectiveBottom = safeBottom;
+
+          const tagY = Math.max(86, Math.min(h - 72, tagPos.y));
+          const tagH = tagEl ? tagEl.offsetHeight : 54;
+          const idealBottomAbove = Math.min(sPos.y, tagY - tagH - 10);
+          const idealTopAbove = idealBottomAbove - bh;
+          const idealTopBelow = tagY + 12;
+
+          let bubbleTop;
+          let tailMode = 'tail-bottom';
+          if (!sPos.visible) {
+            bubbleTop = safeTop;
+            tailMode = 'tail-hidden';
+          } else if (idealTopAbove >= safeTop && idealBottomAbove <= effectiveBottom) {
+            bubbleTop = idealTopAbove;
+            tailMode = 'tail-bottom';
+          } else if (idealTopBelow >= safeTop && idealTopBelow + bh <= effectiveBottom) {
+            bubbleTop = idealTopBelow;
+            tailMode = 'tail-top';
+          } else {
+            const maxTop = Math.max(safeTop, effectiveBottom - bh);
+            bubbleTop = Math.max(safeTop, Math.min(maxTop, idealTopAbove));
+            tailMode = Math.abs((bubbleTop + bh) - idealBottomAbove) <= 28 ? 'tail-bottom' : 'tail-hidden';
+          }
+
+          const tailOffset = Math.max(18, Math.min(bw - 18, targetX - (bubbleLeft - halfW)));
+          bubbleEl.style.left = Math.round(bubbleLeft) + 'px';
+          bubbleEl.style.top = Math.round(bubbleTop) + 'px';
+          bubbleEl.style.setProperty('--tail-x', Math.round(tailOffset) + 'px');
+          if (!bubbleEl.classList.contains(tailMode)) {
+            bubbleEl.classList.remove('tail-bottom', 'tail-top', 'tail-hidden');
+            bubbleEl.classList.add(tailMode);
+          }
+        }
+      }
+
+      /* =====================================================================
+         5. LIVE CONVERSATION ENGINE
+         ===================================================================== */
+      let activeScenario = buildLiveScenario(CHAT_SCENARIOS[0]);
+      let msgIndex = 0;
+      let isPlayingChat = true;
+      let chatStepTimer = null;
+      let scenarioResolved = false;
+
+      function renderScenarioChips() {
+        const strip = document.getElementById('scenario-strip');
+        if (!strip) return;
+        strip.innerHTML = '';
+        CHAT_SCENARIOS.forEach((sc) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'scenario-chip' + (activeScenario && activeScenario.key === sc.key ? ' active' : '');
+          btn.textContent = sc.chip;
+          btn.addEventListener('click', () => loadScenario(sc, true));
+          strip.appendChild(btn);
+        });
+      }
+
+      function loadScenario(scenarioOrMeta, shouldPlay) {
+        clearTimeout(chatStepTimer);
+        activeTurnToken += 1;
+        activeScenario = buildLiveScenario(scenarioOrMeta) || buildLiveScenario(CHAT_SCENARIOS[0]);
+        msgIndex = 0;
+        scenarioResolved = false;
+        isPlayingChat = shouldPlay !== false;
+        currentSpeakerId = null;
+        currentTargetId = null;
+        clearSignalArc();
+        if (!isPlayingChat || !walkMode) {
+          sendAllAgentsHome(false);
+        }
+
+        const titleEl = document.getElementById('chat-topic-title');
+        if (titleEl) titleEl.textContent = activeScenario.title;
+
+        const listEl = document.getElementById('chat-messages');
+        if (listEl) listEl.innerHTML = '';
+
+        const bubbleEl = document.getElementById('speech-bubble');
+        if (bubbleEl) bubbleEl.classList.remove('visible');
+
+        renderScenarioChips();
+        updateChatControls();
+        refreshAgentTagContents();
+
+        if (isPlayingChat) {
+          stepConversation();
+        }
+      }
+
+      function updateChatControls() {
+        const playBtn = document.getElementById('chat-play-btn');
+        const progEl = document.getElementById('chat-progress-text');
+        if (playBtn) playBtn.textContent = isPlayingChat ? '⏸ Jeda' : '▶ Lanjut';
+        if (progEl) progEl.textContent = `${msgIndex}/${activeScenario.messages.length}`;
+      }
+
+      function stepConversation() {
+        clearTimeout(chatStepTimer);
+        const turnToken = ++activeTurnToken;
+        const listEl = document.getElementById('chat-messages');
+        const bubbleEl = document.getElementById('speech-bubble');
+
+        if (msgIndex < activeScenario.messages.length) {
+          const msg = activeScenario.messages[msgIndex];
+          msgIndex += 1;
+
+          const sender = getAgentById(msg.from);
+          const receiver = getAgentById(msg.to);
+          currentSpeakerId = sender.id;
+          currentTargetId = receiver.id;
+
+          if (listEl) {
+            const row = document.createElement('div');
+            row.className = 'msg-row' + (msg.isDecidedNotice ? ' decided-note' : '');
+            row.style.borderLeftColor = msg.isDecidedNotice ? 'var(--emerald)' : sender.accent;
+            row.innerHTML = `
+              <div class="msg-head">
+                <span class="msg-sender">${escapeHtml(sender.name)} · ${escapeHtml(sender.role)}${msg.isDecidedNotice ? '<span class="msg-decided-pill">✓ Final</span>' : ''}</span>
+                <span class="msg-to">→ ${escapeHtml(receiver.name)}</span>
+              </div>
+              <p class="msg-body">${escapeHtml(msg.text)}</p>
+            `;
+            listEl.appendChild(row);
+            listEl.scrollTop = listEl.scrollHeight;
+          }
+
+          const showSpeechAndSchedule = () => {
+            if (turnToken !== activeTurnToken) return;
+            if (bubbleEl) {
+              bubbleEl.style.setProperty('--bubble-accent', msg.isDecidedNotice ? '#10b981' : sender.accent);
+              document.getElementById('speech-speaker').textContent = sender.name + (msg.isDecidedNotice ? ' ✓' : '');
+              document.getElementById('speech-speaker').style.color = msg.isDecidedNotice ? '#059669' : sender.accent;
+              document.getElementById('speech-route').textContent = `→ ${receiver.name}`;
+              const txtEl = document.getElementById('speech-text');
+              txtEl.textContent = msg.text;
+              txtEl.scrollTop = 0;
+              bubbleEl.classList.add('visible');
+            }
+            triggerSignalArc(sender.id, receiver.id);
+            refreshAgentTagContents();
+            updateChatControls();
+
+            if (isPlayingChat) {
+              const readDelay = Math.max(4000, Math.min(8200, 2400 + msg.text.length * 42));
+              chatStepTimer = setTimeout(stepConversation, readDelay);
+            }
+          };
+
+          if (walkMode && !areAgentsFaceToFace(sender.id, receiver.id)) {
+            agents.forEach((ag) => {
+              if (ag.id !== sender.id) sendAgentHome(ag.id);
+            });
+            clearSignalArc();
+            if (bubbleEl) {
+              bubbleEl.style.setProperty('--bubble-accent', sender.accent);
+              document.getElementById('speech-speaker').textContent = sender.name;
+              document.getElementById('speech-speaker').style.color = sender.accent;
+              document.getElementById('speech-route').textContent = `→ ${receiver.name}`;
+              const txtEl = document.getElementById('speech-text');
+              txtEl.textContent = `🚶 Menghampiri meja ${receiver.name}...`;
+              txtEl.scrollTop = 0;
+              bubbleEl.classList.add('visible');
+            }
+            refreshAgentTagContents();
+            updateChatControls();
+            sendAgentToVisit(sender.id, receiver.id, showSpeechAndSchedule);
+          } else {
+            if (walkMode) {
+              agents.forEach((ag) => {
+                if (ag.id !== sender.id && ag.id !== receiver.id) sendAgentHome(ag.id);
+              });
+            }
+            showSpeechAndSchedule();
+          }
+        } else if (!scenarioResolved) {
+          scenarioResolved = true;
+          currentSpeakerId = null;
+          currentTargetId = null;
+          clearSignalArc();
+          sendAllAgentsHome(false);
+          if (bubbleEl) bubbleEl.classList.remove('visible');
+
+          if (listEl) {
+            const res = document.createElement('div');
+            res.className = 'resolution-card';
+            const lis = activeScenario.resolution.map((r) => `<li>${escapeHtml(r)}</li>`).join('');
+            res.innerHTML = `<h4 class="resolution-title">✅ Kesimpulan &amp; Solusi Tim</h4><ul class="resolution-list">${lis}</ul>`;
+            listEl.appendChild(res);
+            listEl.scrollTop = listEl.scrollHeight;
+          }
+
+          // Hanya tambahkan sub-tugas jika keputusannya belum pernah diambil sebelumnya
+          if (activeScenario.subtaskAdd) {
+            const sub = activeScenario.subtaskAdd;
+            const alreadyDecided = (sub.decisionId && isDecisionResolved(sub.decisionId))
+              || Boolean(findMatchingResolvedDecision(sub.text));
+            if (!alreadyDecided) {
+              const targetAgent = getAgentById(sub.agentId);
+              const exists = targetAgent.subtasks.some((s) => s.text === sub.text);
+              if (!exists) {
+                targetAgent.subtasks.push({
+                  text: sub.text,
+                  done: false,
+                  decisionId: sub.decisionId || undefined
+                });
+                savePersistedState();
+                refreshAgentTagContents();
+              }
+            }
+          }
+
+          addHistory(`Rapat "${activeScenario.title}" selesai (${activeScenario.resolution.length} poin).`);
+          updateChatControls();
+          refreshAgentTagContents();
+
+          if (autoMode && isPlayingChat) {
+            chatStepTimer = setTimeout(() => {
+              const idx = CHAT_SCENARIOS.findIndex((s) => s.key === activeScenario.key);
+              const nextSc = CHAT_SCENARIOS[(idx + 1) % CHAT_SCENARIOS.length];
+              loadScenario(nextSc, true);
+            }, 4200);
+          }
+        }
+      }
+
+      /* =====================================================================
+         6. UI RENDERERS (MODALS, STICKER, PO, DECISIONS, HISTORY)
+         ===================================================================== */
+      function setActiveTab(tab) {
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          const isMatch = btn.getAttribute('data-tab') === tab;
+          btn.classList.toggle('active', isMatch);
+          btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+        });
+      }
+
+      function setChatPanelOpen(open) {
+        const panel = document.getElementById('chat-panel');
+        if (!panel) return;
+        panel.classList.toggle('open', open);
+        document.body.classList.toggle('chat-open', open);
+      }
+
+      function closeAllModals() {
+        document.querySelectorAll('.modal-backdrop').forEach((m) => m.classList.remove('open'));
+        const chatOpen = document.getElementById('chat-panel').classList.contains('open');
+        setActiveTab(chatOpen ? 'chat' : 'today');
+      }
+
+      let currentModalAgentId = null;
+      function openAgentModal(agentId) {
+        const agent = getAgentById(agentId);
+        if (!agent) return;
+        currentModalAgentId = agent.id;
+        closeAllModals();
+
+        document.getElementById('agent-modal-avatar').textContent = agent.name.charAt(0);
+        document.getElementById('agent-modal-avatar').style.background = agent.accent;
+        document.getElementById('agent-modal-name').textContent = agent.name;
+        document.getElementById('agent-modal-role').textContent = `${agent.role} · ${agent.deskNote}`;
+        document.getElementById('agent-modal-active-task').textContent = agent.activeTask;
+        renderAgentSubtasks(agent);
+
+        document.getElementById('agent-modal').classList.add('open');
+      }
+
+      function renderAgentSubtasks(agent) {
+        const pct = computeProgress(agent);
+        document.getElementById('agent-modal-pct').textContent = `${pct}%`;
+        const bar = document.getElementById('agent-modal-bar');
+        bar.style.width = `${pct}%`;
+        bar.style.background = agent.accent;
+
+        const list = document.getElementById('agent-subtask-list');
+        list.innerHTML = '';
+        agent.subtasks.forEach((task, idx) => {
+          const lbl = document.createElement('label');
+          lbl.className = 'subtask-item' + (task.done ? ' done' : '');
+          lbl.innerHTML = `<input type="checkbox" ${task.done ? 'checked' : ''} /><span>${escapeHtml(task.text)}</span>`;
+          lbl.querySelector('input').addEventListener('change', (e) => {
+            agent.subtasks[idx].done = e.target.checked;
+            savePersistedState();
+            renderAgentSubtasks(agent);
+            refreshAgentTagContents();
+            addHistory(`${agent.name} menandai "${task.text}" sebagai ${e.target.checked ? 'selesai' : 'belum selesai'}.`);
+          });
+          list.appendChild(lbl);
+        });
+      }
+
+      function openCatalogModal() {
+        closeAllModals();
+        setActiveTab('catalog');
+        renderStickerFlavors();
+        renderPoOrders();
+        document.getElementById('catalog-modal').classList.add('open');
+      }
+
+      function renderStickerFlavors() {
+        const grid = document.getElementById('sticker-flavor-grid');
+        if (!grid) return;
+        grid.innerHTML = '';
+        OFFICIAL_FLAVORS.forEach((flv) => {
+          const checked = flv === 'BALADO' || flv === 'KEJU ASIN' || flv === 'P.ANJAY';
+          const lbl = document.createElement('label');
+          lbl.className = 'flavor-check';
+          lbl.innerHTML = `<input type="checkbox" ${checked ? 'checked' : ''} /><span>${escapeHtml(flv)}</span>`;
+          grid.appendChild(lbl);
+        });
+      }
+
+      function renderPoOrders() {
+        const listEl = document.getElementById('po-list');
+        const badgeEl = document.getElementById('po-badge');
+        const totalEl = document.getElementById('po-total-pill');
+        if (!listEl) return;
+
+        let total = 0;
+        listEl.innerHTML = '';
+
+        if (poOrders.length === 0) {
+          listEl.innerHTML = '<div class="po-empty">Semua pesanan PO sudah dikirim ke pembeli! 🎉</div>';
+        } else {
+          poOrders.forEach((ord) => {
+            const info = PKG_MAP[ord.pkg] || PKG_MAP.plastik;
+            const subtotal = info.price * (ord.qty || 1);
+            total += subtotal;
+            const isFinalPkg = ord.id === 'po4' && (ord.locked || isDecisionResolved('d1'));
+
+            const item = document.createElement('div');
+            item.className = 'po-item';
+            item.innerHTML = `
+              <div class="po-item-main">
+                <div class="po-item-name">${escapeHtml(ord.buyer)} · ${escapeHtml(info.label)}${ord.qty > 1 ? ` ×${ord.qty}` : ''}</div>
+                <div class="po-item-desc">${escapeHtml(ord.detail)}</div>
+                ${ord.note ? `<span class="po-item-note${isFinalPkg ? ' final' : ''}">${escapeHtml(ord.note)}</span>` : ''}
+              </div>
+              <div class="po-item-right">
+                <span class="po-item-price">${formatRp(subtotal)}</span>
+                <div class="po-btn-row">
+                  <button type="button" class="po-mini-btn ship" data-ship-po title="Tandai sudah dikirim ke pembeli">✓ Sudah Dikirim</button>
+                  ${ord.id === 'po4' && !isFinalPkg ? '<button type="button" class="po-mini-btn" data-toggle-pkg>Ganti TW/Plastik</button>' : ''}
+                  <button type="button" class="po-mini-btn" data-remove-po title="Hapus pesanan">×</button>
+                </div>
+              </div>
+            `;
+
+            const shipBtn = item.querySelector('[data-ship-po]');
+            if (shipBtn) {
+              shipBtn.addEventListener('click', () => {
+                const curIdx = poOrders.indexOf(ord);
+                if (curIdx === -1) return;
+                poOrders.splice(curIdx, 1);
+                shippedOrders.unshift({
+                  id: ord.id,
+                  buyer: ord.buyer,
+                  pkg: ord.pkg,
+                  qty: ord.qty || 1,
+                  detail: ord.detail,
+                  note: ord.note || '',
+                  shippedAt: nowTimeLabel(),
+                  shippedTotal: subtotal
+                });
+                savePersistedState();
+                renderPoOrders();
+                addHistory(`🚚 Pesanan ${ord.buyer} (${info.label} · ${formatRp(subtotal)}) sudah dikirim ke pembeli.`);
+                showToast(`Pesanan ${ord.buyer} sudah dikirim & dihapus dari daftar PO!`);
+              });
+            }
+
+            const toggleBtn = item.querySelector('[data-toggle-pkg]');
+            if (toggleBtn) {
+              toggleBtn.addEventListener('click', () => {
+                if (ord.pkg === 'plastik') {
+                  ord.pkg = 'tw350';
+                  ord.note = 'Diubah ke TW 350 ml (Rp15.000)';
+                } else {
+                  ord.pkg = 'plastik';
+                  ord.note = 'Diubah ke Plastik (Rp8.000)';
+                }
+                d1SelectedPkg = ord.pkg;
+                savePersistedState();
+                renderPoOrders();
+                addHistory(`Kemasan order Miftha #4 diubah menjadi ${PKG_MAP[ord.pkg].label}.`);
+                showToast(`Order Miftha #4 → ${PKG_MAP[ord.pkg].label}`);
+              });
+            }
+
+            const rmBtn = item.querySelector('[data-remove-po]');
+            if (rmBtn) {
+              rmBtn.addEventListener('click', () => {
+                const curIdx = poOrders.indexOf(ord);
+                if (curIdx === -1) return;
+                poOrders.splice(curIdx, 1);
+                savePersistedState();
+                renderPoOrders();
+                showToast(`Pesanan ${ord.buyer} dihapus dari rekap.`);
+              });
+            }
+            listEl.appendChild(item);
+          });
+        }
+
+        if (badgeEl) {
+          badgeEl.textContent = String(poOrders.length);
+          badgeEl.style.background = poOrders.length === 0 ? 'var(--emerald)' : 'var(--anjay-red)';
+        }
+        if (totalEl) totalEl.textContent = `Estimasi Total ${formatRp(total)}`;
+        renderShippedOrders();
+      }
+
+      function renderShippedOrders() {
+        const wrapEl = document.getElementById('po-shipped-wrap');
+        const toggleEl = document.getElementById('po-shipped-toggle');
+        const labelEl = document.getElementById('po-shipped-label');
+        const chevEl = document.getElementById('po-shipped-chevron');
+        const listEl = document.getElementById('po-shipped-list');
+        if (!wrapEl || !toggleEl || !labelEl || !chevEl || !listEl) return;
+
+        if (shippedOrders.length === 0) {
+          wrapEl.style.display = 'none';
+          isShippedDrawerOpen = false;
+          listEl.style.display = 'none';
+          listEl.innerHTML = '';
+          return;
+        }
+
+        wrapEl.style.display = 'block';
+        const totalShipped = shippedOrders.reduce((sum, s) => {
+          const info = PKG_MAP[s.pkg] || PKG_MAP.plastik;
+          return sum + (s.shippedTotal != null ? s.shippedTotal : info.price * (s.qty || 1));
+        }, 0);
+
+        labelEl.textContent = `📦 Arsip Sudah Dikirim (${shippedOrders.length} · ${formatRp(totalShipped)})`;
+        toggleEl.setAttribute('aria-expanded', isShippedDrawerOpen ? 'true' : 'false');
+        chevEl.textContent = isShippedDrawerOpen ? '▴' : '▾';
+        listEl.style.display = isShippedDrawerOpen ? 'flex' : 'none';
+
+        listEl.innerHTML = '';
+        shippedOrders.forEach((sOrd) => {
+          const info = PKG_MAP[sOrd.pkg] || PKG_MAP.plastik;
+          const sub = sOrd.shippedTotal != null ? sOrd.shippedTotal : info.price * (sOrd.qty || 1);
+          const row = document.createElement('div');
+          row.className = 'po-shipped-item';
+          row.innerHTML = `
+            <div class="po-item-main">
+              <div class="po-shipped-item-name">${escapeHtml(sOrd.buyer)} · ${escapeHtml(info.label)}${sOrd.qty > 1 ? ` ×${sOrd.qty}` : ''}</div>
+              <div class="po-item-desc">${escapeHtml(sOrd.detail)} · Dikirim ${escapeHtml(sOrd.shippedAt || '-')}</div>
+            </div>
+            <div class="po-item-right">
+              <span style="font-weight:800; color:#047857; font-variant-numeric:tabular-nums;">${formatRp(sub)}</span>
+              <button type="button" class="po-mini-btn" data-restore-po title="Kembalikan ke daftar PO aktif">↩ Batal</button>
+            </div>
+          `;
+          const restoreBtn = row.querySelector('[data-restore-po]');
+          if (restoreBtn) {
+            restoreBtn.addEventListener('click', () => {
+              const curIdx = shippedOrders.indexOf(sOrd);
+              if (curIdx === -1) return;
+              shippedOrders.splice(curIdx, 1);
+              poOrders.push({
+                id: sOrd.id,
+                buyer: sOrd.buyer,
+                pkg: sOrd.pkg,
+                qty: sOrd.qty || 1,
+                detail: sOrd.detail,
+                note: sOrd.note || '',
+                locked: sOrd.id === 'po4' && isDecisionResolved('d1')
+              });
+              savePersistedState();
+              renderPoOrders();
+              addHistory(`↩ Pesanan ${sOrd.buyer} dikembalikan ke daftar PO aktif.`);
+              showToast(`Pesanan ${sOrd.buyer} dikembalikan ke daftar PO.`);
+            });
+          }
+          listEl.appendChild(row);
+        });
+      }
+
+      function updateDecisionBadge() {
+        const badge = document.getElementById('decision-badge');
+        if (!badge) return;
+        badge.textContent = String(decisions.length);
+        badge.style.background = decisions.length === 0 ? 'var(--emerald)' : 'var(--coral)';
+      }
+
+      function finalizeDecision(decision, status) {
+        if (!decision || isDecisionResolved(decision.id)) return;
+
+        let outcomeText = status === 'approved'
+          ? (decision.defaultOutcome || 'Usulan disetujui.')
+          : 'Diarsipkan & tidak perlu ditanyakan lagi.';
+
+        // Terapkan pilihan kemasan order Miftha #4 bila keputusan d1 disetujui
+        if (decision.id === 'd1') {
+          const po4 = poOrders.find((p) => p.id === 'po4');
+          if (status === 'approved') {
+            const chosen = PKG_MAP[d1SelectedPkg] || PKG_MAP.plastik;
+            outcomeText = `Pakai ${chosen.label} (${formatRp(chosen.price)})`;
+            if (po4) {
+              po4.pkg = d1SelectedPkg;
+              po4.locked = true;
+              po4.note = `Keputusan final: ${chosen.label}`;
+            }
+          } else if (po4) {
+            po4.locked = true;
+            po4.note = 'Diarsipkan dari daftar keputusan';
+          }
+          renderPoOrders();
+        }
+
+        // Hapus dari antrean pending & simpan permanen di arsip keputusan final
+        decisions = decisions.filter((item) => item.id !== decision.id);
+        resolvedDecisions.unshift({
+          id: decision.id,
+          agentId: decision.agentId,
+          agentName: decision.agentName,
+          accent: decision.accent,
+          title: decision.title,
+          status,
+          outcomeText,
+          decidedAt: nowDateTimeLabel()
+        });
+
+        // Tandai selesai semua sub-tugas terkait keputusan ini agar tidak muncul sebagai pending lagi
+        agents.forEach((ag) => {
+          ag.subtasks.forEach((s) => {
+            if (s.decisionId === decision.id) s.done = true;
+          });
+        });
+
+        if (status === 'approved') {
+          const ag = getAgentById(decision.agentId);
+          const label = `[Disetujui] ${decision.title}`;
+          if (ag && !ag.subtasks.some((s) => s.text === label)) {
+            ag.subtasks.push({ text: label, done: true, decisionId: decision.id });
+          }
+        }
+
+        savePersistedState();
+        refreshAgentTagContents();
+        updateDecisionBadge();
+        renderDecisions();
+        addHistory(`${status === 'approved' ? '✓ Keputusan final' : '• Keputusan diarsipkan'}: "${decision.title}" (${outcomeText}).`);
+        showToast(status === 'approved'
+          ? 'Keputusan disimpan final & tidak akan ditanyakan lagi!'
+          : 'Keputusan diarsipkan & tidak akan ditanyakan lagi.');
+      }
+
+      function renderDecisions() {
+        const container = document.getElementById('decisions-list');
+        if (!container) return;
+        container.innerHTML = '';
+
+        if (decisions.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'decision-empty';
+          empty.textContent = 'Semua keputusan sudah diambil! Tim AI tidak akan menanyakannya lagi. ✓';
+          container.appendChild(empty);
+        } else {
+          decisions.forEach((d) => {
+            const card = document.createElement('div');
+            card.className = 'decision-card';
+
+            const d1PickerHtml = d.id === 'd1'
+              ? `
+                <div class="decision-option-row" role="group" aria-label="Pilih kemasan Miftha #4">
+                  <button type="button" class="decision-opt-btn${d1SelectedPkg === 'plastik' ? ' selected' : ''}" data-d1-pkg="plastik">Plastik · Rp8.000</button>
+                  <button type="button" class="decision-opt-btn${d1SelectedPkg === 'tw350' ? ' selected' : ''}" data-d1-pkg="tw350">Thinwall 350 ml · Rp15.000</button>
+                </div>
+              `
+              : '';
+
+            card.innerHTML = `
+              <div class="decision-top">
+                <span style="color:${d.accent};">${escapeHtml(d.agentName)}</span>
+                <span class="priority-pill ${d.priority === 'Normal' ? 'normal' : ''}">${escapeHtml(d.priority)}</span>
+              </div>
+              <h4 class="decision-title">${escapeHtml(d.title)}</h4>
+              <p class="decision-desc">${escapeHtml(d.desc)}</p>
+              ${d1PickerHtml}
+              <div class="modal-footer-btns" style="margin-top:4px;">
+                <button type="button" class="btn" data-dismiss>Arsipkan</button>
+                <button type="button" class="btn btn-primary" data-approve>Setujui</button>
+              </div>
+            `;
+
+            card.querySelectorAll('[data-d1-pkg]').forEach((optBtn) => {
+              optBtn.addEventListener('click', () => {
+                d1SelectedPkg = optBtn.getAttribute('data-d1-pkg') || 'plastik';
+                card.querySelectorAll('[data-d1-pkg]').forEach((b) => {
+                  b.classList.toggle('selected', b.getAttribute('data-d1-pkg') === d1SelectedPkg);
+                });
+              });
+            });
+
+            card.querySelector('[data-approve]').addEventListener('click', () => {
+              finalizeDecision(d, 'approved');
+            });
+            card.querySelector('[data-dismiss]').addEventListener('click', () => {
+              finalizeDecision(d, 'archived');
+            });
+            container.appendChild(card);
+          });
+        }
+
+        // Arsip Read-Only Keputusan yang Sudah Diambil (tanpa tombol tanya ulang)
+        if (resolvedDecisions.length > 0) {
+          const wrap = document.createElement('div');
+          wrap.className = 'decisions-resolved-wrap';
+
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'po-shipped-toggle';
+          toggleBtn.setAttribute('aria-expanded', isResolvedDrawerOpen ? 'true' : 'false');
+          toggleBtn.innerHTML = `<span>🔒 Sudah Diputuskan (${resolvedDecisions.length})</span><span>${isResolvedDrawerOpen ? '▴' : '▾'}</span>`;
+
+          const listEl = document.createElement('div');
+          listEl.className = 'decisions-resolved-list';
+          listEl.style.display = isResolvedDrawerOpen ? 'flex' : 'none';
+
+          resolvedDecisions.forEach((r) => {
+            const item = document.createElement('div');
+            item.className = 'decision-resolved-item' + (r.status === 'archived' ? ' archived' : '');
+            const pillLabel = r.status === 'approved' ? '✓ Disetujui' : '• Diarsipkan';
+            item.innerHTML = `
+              <div class="decision-resolved-head">
+                <span class="decision-resolved-title">${escapeHtml(r.title)}</span>
+                <span class="decision-status-pill${r.status === 'archived' ? ' archived' : ''}">${pillLabel}</span>
+              </div>
+              <div class="decision-resolved-meta">${escapeHtml(r.outcomeText)} · ${escapeHtml(r.decidedAt || '')}</div>
+            `;
+            listEl.appendChild(item);
+          });
+
+          const note = document.createElement('p');
+          note.className = 'decision-final-note';
+          note.textContent = 'Keputusan final di atas tersimpan di browser ini dan tidak akan ditanyakan ulang oleh tim AI.';
+          listEl.appendChild(note);
+
+          toggleBtn.addEventListener('click', () => {
+            isResolvedDrawerOpen = !isResolvedDrawerOpen;
+            toggleBtn.setAttribute('aria-expanded', isResolvedDrawerOpen ? 'true' : 'false');
+            toggleBtn.lastElementChild.textContent = isResolvedDrawerOpen ? '▴' : '▾';
+            listEl.style.display = isResolvedDrawerOpen ? 'flex' : 'none';
+          });
+
+          wrap.appendChild(toggleBtn);
+          wrap.appendChild(listEl);
+          container.appendChild(wrap);
+        }
+      }
+
+      function renderHistory() {
+        const list = document.getElementById('history-list');
+        if (!list) return;
+        list.innerHTML = '';
+        historyLog.forEach((entry) => {
+          const div = document.createElement('div');
+          div.className = 'history-item';
+          div.innerHTML = `<span class="history-time">${escapeHtml(entry.time)}</span><div>${escapeHtml(entry.text)}</div>`;
+          list.appendChild(div);
+        });
+      }
+
+      /* =====================================================================
+         7. UI EVENT BINDINGS
+         ===================================================================== */
+      function bindUIEvents() {
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tab = btn.getAttribute('data-tab');
+            closeAllModals();
+            setActiveTab(tab);
+
+            if (tab === 'today') {
+              setChatPanelOpen(false);
+            } else if (tab === 'chat') {
+              setChatPanelOpen(true);
+              if (msgIndex === 0 && !scenarioResolved) {
+                isPlayingChat = true;
+                stepConversation();
+              }
+            } else if (tab === 'catalog') {
+              if (window.innerWidth <= 720) setChatPanelOpen(false);
+              openCatalogModal();
+            } else if (tab === 'decisions') {
+              if (window.innerWidth <= 720) setChatPanelOpen(false);
+              renderDecisions();
+              document.getElementById('decisions-modal').classList.add('open');
+            } else if (tab === 'history') {
+              if (window.innerWidth <= 720) setChatPanelOpen(false);
+              renderHistory();
+              document.getElementById('history-modal').classList.add('open');
+            }
+          });
+        });
+
+        const autoBtn = document.getElementById('auto-toggle');
+        autoBtn.addEventListener('click', () => {
+          autoMode = !autoMode;
+          autoBtn.setAttribute('aria-pressed', autoMode ? 'true' : 'false');
+          showToast(autoMode ? 'Mode Otomatis aktif — kamera berputar & rapat berjalan!' : 'Mode Otomatis dimatikan.');
+          if (autoMode) {
+            isPlayingChat = true;
+            updateChatControls();
+            if (scenarioResolved) {
+              const idx = CHAT_SCENARIOS.findIndex((s) => s.key === activeScenario.key);
+              loadScenario(CHAT_SCENARIOS[(idx + 1) % CHAT_SCENARIOS.length], true);
+            } else if (msgIndex === 0) {
+              stepConversation();
+            }
+          }
+        });
+
+        document.getElementById('reset-cam-btn').addEventListener('click', () => {
+          goalAzimuth = 0.76;
+          goalPolar = 0.92;
+          goalDistance = 17.6;
+          showToast('Sudut kamera direset.');
+        });
+
+        document.getElementById('chat-close-btn').addEventListener('click', () => {
+          setChatPanelOpen(false);
+          setActiveTab('today');
+        });
+
+        document.getElementById('chat-play-btn').addEventListener('click', () => {
+          isPlayingChat = !isPlayingChat;
+          updateChatControls();
+          if (isPlayingChat) {
+            if (scenarioResolved) {
+              const meta = CHAT_SCENARIOS.find((s) => s.key === activeScenario.key) || activeScenario;
+              loadScenario(meta, true);
+            } else {
+              stepConversation();
+            }
+          } else {
+            clearTimeout(chatStepTimer);
+          }
+        });
+
+        document.getElementById('chat-next-btn').addEventListener('click', () => {
+          if (scenarioResolved) {
+            const idx = CHAT_SCENARIOS.findIndex((s) => s.key === activeScenario.key);
+            loadScenario(CHAT_SCENARIOS[(idx + 1) % CHAT_SCENARIOS.length], isPlayingChat);
+          } else {
+            stepConversation();
+          }
+        });
+
+        const walkBtn = document.getElementById('chat-walk-btn');
+        if (walkBtn) {
+          walkBtn.addEventListener('click', () => {
+            walkMode = !walkMode;
+            walkBtn.classList.toggle('walk-on', walkMode);
+            walkBtn.setAttribute('aria-pressed', walkMode ? 'true' : 'false');
+            walkBtn.textContent = walkMode ? '🚶 Hampiri' : '🪑 Di Meja';
+            if (!walkMode) {
+              activeTurnToken += 1;
+              sendAllAgentsHome(false);
+              if (currentSpeakerId && currentTargetId && msgIndex > 0 && msgIndex <= activeScenario.messages.length) {
+                const msg = activeScenario.messages[msgIndex - 1];
+                const txtEl = document.getElementById('speech-text');
+                if (txtEl && txtEl.textContent.startsWith('🚶')) {
+                  txtEl.textContent = msg.text;
+                  triggerSignalArc(currentSpeakerId, currentTargetId);
+                  if (isPlayingChat) {
+                    clearTimeout(chatStepTimer);
+                    const readDelay = Math.max(4000, Math.min(8200, 2400 + msg.text.length * 42));
+                    chatStepTimer = setTimeout(stepConversation, readDelay);
+                  }
+                }
+              }
+              showToast('Mode di meja aktif — agen kembali ke kursi.');
+            } else {
+              showToast('Mode hampiri aktif — agen akan jalan ke lawan bicara!');
+            }
+          });
+        }
+
+        document.getElementById('chat-restart-btn').addEventListener('click', () => {
+          const meta = CHAT_SCENARIOS.find((s) => s.key === activeScenario.key) || activeScenario;
+          loadScenario(meta, true);
+        });
+
+        document.getElementById('chat-topic-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('chat-topic-input');
+          const txt = input.value.trim();
+          if (!txt) return;
+          const customSc = buildCustomScenario(txt);
+          input.value = '';
+          loadScenario(customSc, true);
+          showToast(customSc.key.startsWith('decided_')
+            ? 'Topik ini sudah pernah diputuskan sebelumnya!'
+            : 'Tim langsung rapat membahas topikmu!');
+        });
+
+        document.getElementById('assign-task-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const agId = document.getElementById('assign-agent-select').value;
+          const txtEl = document.getElementById('assign-task-text');
+          const txt = txtEl.value.trim();
+          if (!txt) return;
+          const ag = getAgentById(agId);
+          ag.subtasks.push({ text: txt, done: false });
+          ag.activeTask = txt;
+          savePersistedState();
+          refreshAgentTagContents();
+          addHistory(`Tugas baru dititipkan ke ${ag.name}: "${txt}".`);
+          txtEl.value = '';
+          closeAllModals();
+          showToast(`Tugas dikirim ke meja ${ag.name}!`);
+        });
+
+        document.getElementById('agent-add-subtask-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('agent-new-subtask');
+          const txt = input.value.trim();
+          if (!txt || !currentModalAgentId) return;
+          const ag = getAgentById(currentModalAgentId);
+          ag.subtasks.push({ text: txt, done: false });
+          ag.activeTask = txt;
+          input.value = '';
+          savePersistedState();
+          renderAgentSubtasks(ag);
+          refreshAgentTagContents();
+          addHistory(`Sub-tugas baru ditambahkan untuk ${ag.name}: "${txt}".`);
+          showToast(`Tugas ditambahkan ke meja ${ag.name}.`);
+        });
+
+        document.getElementById('agent-discuss-btn').addEventListener('click', () => {
+          const ag = getAgentById(currentModalAgentId);
+          closeAllModals();
+          setChatPanelOpen(true);
+          setActiveTab('chat');
+          if (ag) {
+            loadScenario(buildCustomScenario(`Update progres & kendala ${ag.name} (${ag.role}): ${ag.activeTask}`), true);
+          }
+        });
+
+        const shippedToggleBtn = document.getElementById('po-shipped-toggle');
+        if (shippedToggleBtn) {
+          shippedToggleBtn.addEventListener('click', () => {
+            isShippedDrawerOpen = !isShippedDrawerOpen;
+            renderShippedOrders();
+          });
+        }
+
+        document.getElementById('po-add-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const nameEl = document.getElementById('po-name-input');
+          const pkgEl = document.getElementById('po-pkg-select');
+          const flvEl = document.getElementById('po-flavor-input');
+          const buyer = nameEl.value.trim();
+          const detail = flvEl.value.trim();
+          if (!buyer || !detail) return;
+          const pkg = pkgEl.value || 'tw350';
+          poOrders.push({
+            id: 'po_' + Date.now(),
+            buyer,
+            pkg,
+            qty: 1,
+            detail,
+            note: 'PO baru tercatat'
+          });
+          nameEl.value = '';
+          flvEl.value = '';
+          savePersistedState();
+          renderPoOrders();
+          addHistory(`PO baru masuk: ${buyer} — ${PKG_MAP[pkg].label} (${detail}).`);
+          showToast(`Order ${buyer} masuk rekap PO!`);
+        });
+
+        document.getElementById('copy-po-wa-btn').addEventListener('click', () => {
+          let total = 0;
+          const orderLines = poOrders.map((ord, idx) => {
+            const info = PKG_MAP[ord.pkg] || PKG_MAP.plastik;
+            const sub = info.price * (ord.qty || 1);
+            total += sub;
+            return `${idx + 1}. ${ord.buyer} - ${info.label}${ord.qty > 1 ? ` x${ord.qty}` : ''} - ${ord.detail} (${formatRp(sub)})`;
+          });
+          const text = [
+            '🌶️ *OPEN PRE ORDER MAKARONI ANJAY!* 🌶️',
+            'Lagi pengen ngemil yang gurih, renyah, dan pedasnya nampol?',
+            '',
+            '📌 *OPEN PO UNTUK:* Kamis 3 Desember 2026',
+            '💰 *DAFTAR HARGA:*',
+            '- Kemasan plastik — Rp8.000',
+            '- Thinwall 350 ml — Rp15.000',
+            '- Thinwall 500 ml — Rp25.000',
+            '',
+            '📋 *REKAP PO SAAT INI:*',
+            ...(orderLines.length ? orderLines : ['- Belum ada pesanan']),
+            `Estimasi Total: ${formatRp(total)}`,
+            '',
+            '📲 Order langsung via WhatsApp · IG: @manjay_id',
+            '*Pedasnya Mantap, Anjay!*'
+          ].join('\n');
+
+          let copied = false;
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            copied = document.execCommand('copy');
+            document.body.removeChild(ta);
+          } catch (err) {
+            copied = false;
+          }
+          showToast(copied ? 'Teks broadcast WA & rekap PO disalin!' : 'Gagal menyalin otomatis, silakan coba lagi.');
+        });
+
+        document.getElementById('discuss-po-btn').addEventListener('click', () => {
+          closeAllModals();
+          setChatPanelOpen(true);
+          setActiveTab('chat');
+          loadScenario(CHAT_SCENARIOS[0], true);
+        });
+
+        document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+          btn.addEventListener('click', () => closeAllModals());
+        });
+        document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+          backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) closeAllModals();
+          });
+        });
+      }
+
+      /* =====================================================================
+         8. MAIN ANIMATION LOOP
+         ===================================================================== */
+      let lastTime = 0;
+      let elapsedTotal = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        const now = performance.now();
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        elapsedTotal += dt;
+
+        if (autoMode && !isDragging) {
+          goalAzimuth += dt * 0.14;
+        }
+        const camK = Math.min(1, dt * 6.5);
+        camAzimuth += (goalAzimuth - camAzimuth) * camK;
+        camPolar += (goalPolar - camPolar) * camK;
+        camDistance += (goalDistance - camDistance) * camK;
+        updateCameraPosition(false);
+
+        steamParticles.forEach((puff) => {
+          const t = (elapsedTotal * 0.65 + puff.userData.offset) % 1;
+          puff.position.y = 1.62 + t * 1.15;
+          puff.position.x = puff.userData.baseX + Math.sin(elapsedTotal * 2 + puff.userData.offset) * 0.08;
+          puff.material.opacity = (1 - t) * 0.45;
+          puff.scale.setScalar(0.7 + t * 0.9);
+        });
+
+        palmFrondGroups.forEach((crown, idx) => {
+          crown.rotation.z = Math.sin(elapsedTotal * 1.1 + idx * 1.3) * 0.045;
+          crown.rotation.x = Math.cos(elapsedTotal * 0.9 + idx) * 0.035;
+        });
+
+        const lerpK = Math.min(1, dt * 10);
+        agents.forEach((agent, idx) => {
+          const entry = agentMeshes[agent.id];
+          if (!entry) return;
+          const isSpeaker = currentSpeakerId === agent.id;
+          const isTarget = currentTargetId === agent.id;
+          const spEntry = currentSpeakerId ? agentMeshes[currentSpeakerId] : null;
+          const tgtEntry = currentTargetId ? agentMeshes[currentTargetId] : null;
+
+          let targetAvatarY = 0.44;
+          let targetLeftLegX = 1.46;
+          let targetRightLegX = 1.46;
+          let targetLeftShinX = -1.46;
+          let targetRightShinX = -1.46;
+          let targetLeftArmX = 0;
+          let targetRightArmX = 0;
+          let targetHeadX = Math.sin(elapsedTotal * 1.8 + idx) * 0.04;
+          let targetHeadY = Math.sin(elapsedTotal * 0.9 + idx * 1.4) * 0.08;
+
+          if (entry.mode === 'walking' && entry.waypoints.length > 0) {
+            const wp = entry.waypoints[0];
+            const dx = wp.x - entry.avatar.position.x;
+            const dz = wp.z - entry.avatar.position.z;
+            const dist = Math.hypot(dx, dz);
+
+            if (dist <= 0.09) {
+              entry.avatar.position.x = wp.x;
+              entry.avatar.position.z = wp.z;
+              entry.waypoints.shift();
+
+              if (entry.waypoints.length === 0) {
+                if (entry.walkGoal === 'seat') {
+                  entry.mode = 'seated';
+                  entry.zone = 'seat_' + agent.id;
+                  entry.walkGoal = null;
+                  entry.visitingId = null;
+                  entry.pendingVisitId = null;
+                  entry.onArrive = null;
+                } else if (entry.walkGoal === 'visit') {
+                  const arriveCb = entry.onArrive;
+                  entry.mode = 'standing';
+                  entry.zone = 'visit_' + entry.pendingVisitId;
+                  entry.visitingId = entry.pendingVisitId;
+                  entry.walkGoal = null;
+                  entry.pendingVisitId = null;
+                  entry.onArrive = null;
+                  if (arriveCb) arriveCb();
+                }
+              }
+            } else {
+              const step = Math.min(dist, WALK_SPEED * dt);
+              entry.avatar.position.x += (dx / dist) * step;
+              entry.avatar.position.z += (dz / dist) * step;
+              const walkYaw = Math.atan2(-dx, -dz);
+              entry.avatar.rotation.y += normalizeAngle(walkYaw - entry.avatar.rotation.y) * Math.min(1, dt * 11);
+            }
+
+            entry.walkPhase += dt * 13;
+            const swing = Math.sin(entry.walkPhase);
+            targetAvatarY = 0.48 + Math.abs(swing) * 0.055;
+            targetLeftLegX = swing * 0.58;
+            targetRightLegX = -swing * 0.58;
+            targetLeftShinX = -Math.max(0, -swing) * 0.52;
+            targetRightShinX = -Math.max(0, swing) * 0.52;
+            targetLeftArmX = -1.1 + swing * 0.38;
+            targetRightArmX = -1.1 - swing * 0.38;
+            targetHeadX = 0.06;
+            targetHeadY = 0;
+          } else if (entry.mode === 'standing') {
+            targetAvatarY = 0.48;
+            targetLeftLegX = 0;
+            targetRightLegX = 0;
+            targetLeftShinX = 0;
+            targetRightShinX = 0;
+
+            const partner = isSpeaker ? tgtEntry : (isTarget ? spEntry : null);
+            if (partner && partner.avatar && partner !== entry) {
+              const dx = partner.avatar.position.x - entry.avatar.position.x;
+              const dz = partner.avatar.position.z - entry.avatar.position.z;
+              const faceYaw = Math.atan2(-dx, -dz);
+              entry.avatar.rotation.y += normalizeAngle(faceYaw - entry.avatar.rotation.y) * Math.min(1, dt * 8);
+            }
+
+            if (isSpeaker) {
+              targetLeftArmX = -0.52 + Math.sin(elapsedTotal * 9.5) * 0.28;
+              targetRightArmX = -0.52 + Math.cos(elapsedTotal * 9.5) * 0.28;
+              targetHeadX = Math.sin(elapsedTotal * 8.5) * 0.13;
+              targetHeadY = Math.sin(elapsedTotal * 4.2) * 0.16;
+            } else {
+              targetLeftArmX = -1.08;
+              targetRightArmX = -1.08;
+              targetHeadX = isTarget ? Math.sin(elapsedTotal * 4.2) * 0.07 : 0;
+              targetHeadY = 0;
+            }
+          } else {
+            entry.avatar.rotation.y += normalizeAngle(entry.spots.seat.rotY - entry.avatar.rotation.y) * Math.min(1, dt * 8);
+            targetAvatarY = 0.44;
+            targetLeftLegX = 1.46;
+            targetRightLegX = 1.46;
+            targetLeftShinX = -1.46;
+            targetRightShinX = -1.46;
+
+            if (isSpeaker) {
+              targetLeftArmX = -0.18 + Math.sin(elapsedTotal * 10) * 0.18;
+              targetRightArmX = -0.18 + Math.cos(elapsedTotal * 10) * 0.18;
+              targetHeadX = Math.sin(elapsedTotal * 8.5) * 0.12;
+              if (tgtEntry && tgtEntry.avatar) {
+                const dx = tgtEntry.avatar.position.x - entry.avatar.position.x;
+                const dz = tgtEntry.avatar.position.z - entry.avatar.position.z;
+                targetHeadY = Math.max(-1.25, Math.min(1.25, normalizeAngle(Math.atan2(-dx, -dz) - entry.avatar.rotation.y)));
+              }
+            } else if (isTarget && spEntry && spEntry.avatar) {
+              targetLeftArmX = Math.sin(elapsedTotal * 6 + idx) * 0.04;
+              targetRightArmX = Math.cos(elapsedTotal * 6.5 + idx) * 0.04;
+              targetHeadX = Math.sin(elapsedTotal * 4) * 0.07;
+              const dx = spEntry.avatar.position.x - entry.avatar.position.x;
+              const dz = spEntry.avatar.position.z - entry.avatar.position.z;
+              targetHeadY = Math.max(-1.25, Math.min(1.25, normalizeAngle(Math.atan2(-dx, -dz) - entry.avatar.rotation.y)));
+            } else {
+              targetLeftArmX = Math.sin(elapsedTotal * 6 + idx) * 0.04;
+              targetRightArmX = Math.cos(elapsedTotal * 6.5 + idx) * 0.04;
+            }
+          }
+
+          entry.avatar.position.y += (targetAvatarY - entry.avatar.position.y) * lerpK;
+          entry.leftLeg.rotation.x += (targetLeftLegX - entry.leftLeg.rotation.x) * lerpK;
+          entry.rightLeg.rotation.x += (targetRightLegX - entry.rightLeg.rotation.x) * lerpK;
+          entry.leftShin.rotation.x += (targetLeftShinX - entry.leftShin.rotation.x) * lerpK;
+          entry.rightShin.rotation.x += (targetRightShinX - entry.rightShin.rotation.x) * lerpK;
+          entry.leftShoulder.rotation.x += (targetLeftArmX - entry.leftShoulder.rotation.x) * lerpK;
+          entry.rightShoulder.rotation.x += (targetRightArmX - entry.rightShoulder.rotation.x) * lerpK;
+          entry.head.rotation.x += (targetHeadX - entry.head.rotation.x) * lerpK;
+          entry.head.rotation.y += (targetHeadY - entry.head.rotation.y) * Math.min(1, dt * 7);
+
+          if (entry.footRing) {
+            entry.footRing.position.y = 0.13 - entry.avatar.position.y;
+            if (isSpeaker) {
+              entry.footRing.material.opacity = 0.58 + Math.sin(elapsedTotal * 7) * 0.25;
+              const fs = 1.02 + Math.sin(elapsedTotal * 6) * 0.1;
+              entry.footRing.scale.set(fs, fs, 1);
+            } else if (entry.mode === 'walking') {
+              entry.footRing.material.opacity = 0.34;
+              entry.footRing.scale.set(1, 1, 1);
+            } else {
+              entry.footRing.material.opacity = 0;
+            }
+          }
+
+          if (isSpeaker) {
+            entry.ring.material.opacity = 0.55 + Math.sin(elapsedTotal * 7) * 0.2;
+            const rs = 1.06 + Math.sin(elapsedTotal * 6) * 0.06;
+            entry.ring.scale.set(rs, rs, 1);
+          } else {
+            entry.ring.material.opacity = isTarget ? 0.48 : 0.2;
+            entry.ring.scale.set(1, 1, 1);
+          }
+        });
+
+        if (signalActive && signalCurve && signalPacket) {
+          signalProgress = (signalProgress + dt * 0.85) % 1;
+          const pt = signalCurve.getPoint(signalProgress);
+          signalPacket.position.copy(pt);
+        }
+
+        if (renderer && scene && camera) {
+          renderer.render(scene, camera);
+        }
+        updateOverlays();
+      }
+
+      /* =====================================================================
+         9. BOOTSTRAP AFTER WINDOW LOAD
+         ===================================================================== */
+      function bootWarkop() {
+        try {
+          loadPersistedState();
+          bindUIEvents();
+          updateDecisionBadge();
+          renderStickerFlavors();
+          renderPoOrders();
+          renderHistory();
+          buildWarkopScene();
+
+          // Pilih skenario awal yang masih relevan dengan item yang belum diputuskan
+          const firstOpenScenario = CHAT_SCENARIOS.find((sc) =>
+            (sc.decisionIds || []).some((id) => !isDecisionResolved(id))
+          ) || CHAT_SCENARIOS[0];
+          loadScenario(firstOpenScenario, true);
+
+          lastTime = performance.now();
+          animate();
+        } catch (err) {
+          console.error('Boot error:', err);
+          showFatalError('Terjadi kendala saat menyiapkan scene 3D: ' + (err && err.message ? err.message : String(err)));
+        }
+      }
+
+      if (document.readyState === 'complete') {
+        bootWarkop();
+      } else {
+        window.addEventListener('load', bootWarkop);
+      }
+    })();
+  </script>
+</body>
+</html>
